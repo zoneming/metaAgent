@@ -42,6 +42,11 @@ class ChatWebSocketTests(unittest.TestCase):
             self.assertEqual(events[-1]["type"], "done")
             token_events = [event for event in events if event["type"] == "token"]
             self.assertGreaterEqual(len(token_events), 1)
+            self.assertEqual(
+                [event["token"] for event in token_events],
+                ["Echo:", "one", "two"],
+            )
+            self.assertTrue(all(event["run_id"] == run_id for event in events))
 
     def test_cancel_stops_stream(self) -> None:
         app = create_app(db_path=":memory:")
@@ -126,6 +131,7 @@ class ChatWebSocketTests(unittest.TestCase):
             self.assertIn("step_completed", event_types)
             self.assertIn("done", event_types)
             self.assertTrue(any(entry["run_id"] == ack_event["run_id"] for entry in events))
+            self.assertLess(event_types.index("ack"), event_types.index("done"))
 
 
 if __name__ == "__main__":
