@@ -37,6 +37,33 @@ class MockTransport implements ChatTransport {
   }
 }
 
+class MockUploadApi {
+  public uploads: Array<{ conversationId: string; filename: string }> = [];
+  public detaches: Array<{ conversationId: string; documentId: string }> = [];
+  public shouldFailUpload = false;
+
+  async uploadPdf(
+    conversationId: string,
+    file: File
+  ): Promise<{ conversation_id: string; document_id: string; filename: string; status: string }> {
+    this.uploads.push({ conversationId, filename: file.name });
+    if (this.shouldFailUpload) {
+      throw new Error("Upload failed. Please try again.");
+    }
+    return {
+      conversation_id: conversationId,
+      document_id: `doc-${this.uploads.length}`,
+      filename: file.name,
+      status: "ready"
+    };
+  }
+
+  async detachDocument(conversationId: string, documentId: string): Promise<{ detached: boolean }> {
+    this.detaches.push({ conversationId, documentId });
+    return { detached: true };
+  }
+}
+
 describe("useChatSession", () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -160,6 +187,140 @@ describe("useChatSession", () => {
       expect(result.current.isStreaming).toBe(false);
       expect(result.current.activeRunId).toBeNull();
       expect(transport.cancels).toHaveLength(0);
+    });
+  });
+
+  it("creates upload entry on attach and tracks lifecycle transitions from events", async () => {
+    const transport = new MockTransport();
+    const uploadApi = new MockUploadApi();
+    const { result } = renderHook(() => useChatSession(transport, uploadApi));
+
+    act(() => {
+      transport.emit({ type: "conversation", conversation_id: "conv-upload" });
+      transport.emit({
+        type: "upload_status",
+        conversation_id: "conv-upload",
+        document_id: "doc-1",
+        filename: "evidence.pdf",
+        status: "uploading"
+      });
+      transport.emit({
+        type: "upload_status",
+        conversation_id: "conv-upload",
+        document_id: "doc-1",
+        filename: "evidence.pdf",
+        status: "processing"
+      });
+      transport.emit({
+        type: "upload_status",
+        conversation_id: "conv-upload",
+        document_id: "doc-1",
+        filename: "evidence.pdf",
+        status: "ready"
+      });
+    });
+
+    await waitFor(() => {
+      expect(result.current.uploads).toHaveLength(1);
+      expect(result.current.uploads[0]).toMatchObject({
+        documentId: "doc-1",
+        filename: "evidence.pdf",
+        status: "ready",
+        active: true
+      });
+      expect(
+        result.current.messages.some((message) =>
+          message.content.includes("Document \"evidence.pdf\" is ready for Q&A. Grounding is active.")
+        )
+      ).toBe(true);
+    });
+  });
+
+  it("calls upload api when attach is triggered", async () => {
+    const transport = new MockTransport();
+    const uploadApi = new MockUploadApi();
+    const { result } = renderHook(() => useChatSession(transport, uploadApi));
+
+    act(() => {
+      transport.emit({ type: "conversation", conversation_id: "conv-attach" });
+    });
+
+    const file = new File(["pdf"], "report.pdf", { type: "application/pdf" });
+    await act(async () => {
+      await result.current.attachFile(file);
+    });
+
+    await waitFor(() => {
+      expect(uploadApi.uploads).toEqual([{ conversationId: "conv-attach", filename: "report.pdf" }]);
+      expect(result.current.uploads[0]).toMatchObject({
+        filename: "report.pdf",
+        status: "ready"
+      });
+    });
+  });
+
+  it("stores failed upload state for retry/re-upload UI", async () => {
+    const transport = new MockTransport();
+    const uploadApi = new MockUploadApi();
+    uploadApi.shouldFailUpload = true;
+    const { result } = renderHook(() => useChatSession(transport, uploadApi));
+
+    act(() => {
+      transport.emit({ type: "conversation", conversation_id: "conv-fail" });
+    });
+
+    const file = new File(["bad"], "broken.pdf", { type: "application/pdf" });
+    await act(async () => {
+      await result.current.attachFile(file);
+    });
+
+    await waitFor(() => {
+      expect(result.current.uploads).toHaveLength(1);
+      expect(result.current.uploads[0]).toMatchObject({
+        filename: "broken.pdf",
+        status: "failed",
+        active: false,
+        message: "Upload failed. Please try again."
+      });
+    });
+  });
+
+  it("updates upload entry as detached from API action and detached event", async () => {
+    const transport = new MockTransport();
+    const uploadApi = new MockUploadApi();
+    const { result } = renderHook(() => useChatSession(transport, uploadApi));
+
+    act(() => {
+      transport.emit({ type: "conversation", conversation_id: "conv-detach" });
+      transport.emit({
+        type: "upload_status",
+        conversation_id: "conv-detach",
+        document_id: "doc-detach",
+        filename: "detach.pdf",
+        status: "ready"
+      });
+    });
+
+    await act(async () => {
+      await result.current.detachDocument("doc-detach");
+    });
+
+    act(() => {
+      transport.emit({
+        type: "document_detached",
+        conversation_id: "conv-detach",
+        document_id: "doc-detach",
+        filename: "detach.pdf"
+      });
+    });
+
+    await waitFor(() => {
+      expect(uploadApi.detaches).toEqual([{ conversationId: "conv-detach", documentId: "doc-detach" }]);
+      expect(result.current.uploads[0]).toMatchObject({
+        documentId: "doc-detach",
+        status: "detached",
+        active: false
+      });
     });
   });
 });
