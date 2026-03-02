@@ -1,6 +1,6 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ChatApp } from "../../chat/ChatApp";
 import { MessageBubble } from "../../chat/components/MessageBubble";
@@ -39,6 +39,10 @@ class MockTransport implements ChatTransport {
 }
 
 describe("markdown chat presentation", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("renders headings, lists, code blocks, and tables", () => {
     render(
       <MessageMarkdown
@@ -93,13 +97,15 @@ const value = 1;
     fireEvent.click(screen.getByRole("button", { name: "New Conversation" }));
     expect(transport.newConversationCount).toBe(1);
 
-    expect(screen.getByRole("button", { name: "Stop" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Stop" }).hasAttribute("disabled")).toBe(true);
 
-    transport.emit({ type: "conversation", conversation_id: "conv-1" });
-    transport.emit({ type: "ack", run_id: "run-1", conversation_id: "conv-1" });
+    act(() => {
+      transport.emit({ type: "conversation", conversation_id: "conv-1" });
+      transport.emit({ type: "ack", run_id: "run-1", conversation_id: "conv-1" });
+    });
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Stop" })).not.toBeDisabled();
+      expect(screen.getByRole("button", { name: "Stop" }).hasAttribute("disabled")).toBe(false);
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));

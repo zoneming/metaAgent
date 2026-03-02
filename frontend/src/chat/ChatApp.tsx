@@ -2,6 +2,8 @@ import React, { useMemo, useState } from "react";
 
 import { useChatSession } from "./useChatSession";
 import { createWsClient, type ChatTransport } from "../protocol/wsClient";
+import { Composer } from "./components/Composer";
+import { MessageBubble } from "./components/MessageBubble";
 
 type ChatAppProps = {
   transport?: ChatTransport;
@@ -30,32 +32,20 @@ export function ChatApp({ transport }: ChatAppProps): React.JSX.Element {
       </section>
       <section aria-label="messages">
         {session.messages.map((message) => (
-          <article key={message.id}>
-            <strong>{message.role}:</strong> {message.content}
-          </article>
+          <MessageBubble key={message.id} message={message} />
         ))}
       </section>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
+      <Composer
+        value={draft}
+        onChange={setDraft}
+        onSubmit={() => {
           if (!draft.trim()) {
             return;
           }
           session.send(draft);
           setDraft("");
         }}
-      >
-        <label htmlFor="chat-input">Message</label>
-        <input
-          id="chat-input"
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          autoComplete="off"
-        />
-        <button type="submit" disabled={!draft.trim()}>
-          Send
-        </button>
-      </form>
+      />
     </main>
   );
 }
