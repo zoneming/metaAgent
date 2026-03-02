@@ -26,6 +26,10 @@ class ToolRouter:
     def audit_log(self) -> list[dict[str, Any]]:
         return list(self._audit_log)
 
+    def is_permitted(self, *, agent_role: str, tool_name: str) -> bool:
+        allowed = self._permissions.get(agent_role)
+        return bool(allowed and tool_name in allowed)
+
     def invoke(
         self,
         *,
@@ -34,8 +38,7 @@ class ToolRouter:
         args: dict[str, Any] | None,
         step_id: str,
     ) -> dict[str, Any]:
-        allowed = self._permissions.get(agent_role)
-        if not allowed or tool_name not in allowed:
+        if not self.is_permitted(agent_role=agent_role, tool_name=tool_name):
             self._audit_log.append(
                 {
                     "step_id": step_id,

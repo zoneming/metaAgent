@@ -3,12 +3,48 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+from backend.knowledge.web_search import TavilyWebSearchAdapter
 
 class UnknownAgentRoleError(Exception):
     pass
 
 
 AgentHandler = Callable[..., dict[str, Any]]
+
+WEB_SEARCH_TOOL = "web.search"
+
+
+def build_default_tool_permissions() -> dict[str, set[str]]:
+    return {
+        "research": {WEB_SEARCH_TOOL},
+    }
+
+
+def build_default_tool_handlers(
+    *,
+    web_search: TavilyWebSearchAdapter | None = None,
+) -> dict[str, Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]]]:
+    handlers: dict[str, Callable[[dict[str, Any], dict[str, Any]], dict[str, Any]]] = {}
+    if web_search is None:
+        return handlers
+
+    def invoke_web_search(args: dict[str, Any], _context: dict[str, Any]) -> dict[str, Any]:
+        max_results = args.get("max_results")
+        resolved_max: int | None = None
+        if isinstance(max_results, int):
+            resolved_max = max_results
+        elif isinstance(max_results, str) and max_results.strip():
+            try:
+                resolved_max = int(max_results.strip())
+            except ValueError:
+                resolved_max = None
+        return web_search.search(
+            query=str(args.get("query", "")),
+            max_results=resolved_max,
+        )
+
+    handlers[WEB_SEARCH_TOOL] = invoke_web_search
+    return handlers
 
 
 class AgentRegistry:
