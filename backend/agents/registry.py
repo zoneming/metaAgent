@@ -16,6 +16,7 @@ WEB_SEARCH_TOOL = "web.search"
 
 def build_default_tool_permissions() -> dict[str, set[str]]:
     return {
+        "assistant": {WEB_SEARCH_TOOL},
         "research": {WEB_SEARCH_TOOL},
     }
 
