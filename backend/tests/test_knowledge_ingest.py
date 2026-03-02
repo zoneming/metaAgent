@@ -2,6 +2,8 @@ from pathlib import Path
 
 from backend.chat.repository import ChatRepository
 from backend.knowledge.models import ConversationDocument
+from backend.knowledge.ingest import KnowledgeIngestService
+from backend.knowledge.store import InMemoryKnowledgeStore
 
 
 def test_document_metadata_is_conversation_scoped(tmp_path: Path) -> None:
@@ -48,3 +50,42 @@ def test_document_metadata_is_conversation_scoped(tmp_path: Path) -> None:
 
     conv_b_docs = repo.list_conversation_documents("conv-b", active_only=False)
     assert [doc.document_id for doc in conv_b_docs] == [other_doc.document_id]
+
+
+def test_ingest_stores_chunks_with_source_metadata(tmp_path: Path) -> None:
+    repo = ChatRepository(str(tmp_path / "chat.db"))
+    store = InMemoryKnowledgeStore()
+    service = KnowledgeIngestService(
+        repository=repo,
+        store=store,
+        page_extractor=lambda _pdf: [
+            (1, "Alpha section one. Alpha section two."),
+            (2, "Beta section one. Beta section two."),
+        ],
+        chunk_size=32,
+        chunk_overlap=8,
+    )
+
+    result = service.ingest_pdf(
+        conversation_id="conv-ingest",
+        filename="evidence.pdf",
+        pdf_bytes=b"%PDF-1.7",
+    )
+
+    assert result.document.conversation_id == "conv-ingest"
+    assert result.document.filename == "evidence.pdf"
+    assert result.chunk_count >= 2
+
+    stored_chunks = store.list_chunks(
+        conversation_id="conv-ingest",
+        document_ids=[result.document.document_id],
+    )
+    assert len(stored_chunks) == result.chunk_count
+    for expected_index, chunk in enumerate(stored_chunks):
+        assert chunk.conversation_id == "conv-ingest"
+        assert chunk.document_id == result.document.document_id
+        assert chunk.filename == "evidence.pdf"
+        assert chunk.chunk_index == expected_index
+        assert chunk.page_start >= 1
+        assert chunk.page_end >= chunk.page_start
+        assert chunk.text.strip()
