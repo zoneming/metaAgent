@@ -19,13 +19,13 @@
 
 - [x] **DOC-01**: User can upload a PDF file through the chat UI
 - [x] **DOC-02**: System parses, chunks, and embeds uploaded PDF for retrieval
-- [ ] **DOC-03**: User can ask questions about uploaded PDF and get accurate answers grounded in document content
+- [x] **DOC-03**: User can ask questions about uploaded PDF and get accurate answers grounded in document content
 
 ### Search & Retrieval
 
 - [ ] **SRCH-01**: System searches the public web when the task requires current or external information
-- [ ] **SRCH-02**: Responses include numbered source citations inline
-- [ ] **SRCH-03**: Citations link to the original source URL (clickable)
+- [x] **SRCH-02**: Responses include numbered source citations inline
+- [x] **SRCH-03**: Citations link to the original source URL (clickable)
 
 ### Core Agent Pipeline
 
@@ -133,10 +133,10 @@
 | CHAT-07 | Phase 1 | Complete |
 | DOC-01 | Phase 2 | Complete |
 | DOC-02 | Phase 2 | Complete |
-| DOC-03 | Phase 2 | Pending |
+| DOC-03 | Phase 2 | Complete |
 | SRCH-01 | Phase 2 | Pending |
-| SRCH-02 | Phase 2 | Pending |
-| SRCH-03 | Phase 2 | Pending |
+| SRCH-02 | Phase 2 | Complete |
+| SRCH-03 | Phase 2 | Complete |
 | AGENT-01 | Phase 1 | Complete |
 | AGENT-02 | Phase 1 | Complete |
 | AGENT-03 | Phase 1 | Complete |

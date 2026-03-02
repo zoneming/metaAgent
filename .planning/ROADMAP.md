@@ -54,7 +54,7 @@ Plans:
 Plans:
 - [x] 02-01-PLAN.md: Conversation-scoped document ingestion foundation (metadata schema, parse/chunk/store, detach-aware retrieval primitives)
 - [x] 02-02-PLAN.md: Upload lifecycle UX (attach button, Uploading->Processing->Ready status, retry failures, explicit detach controls)
-- [ ] 02-03-PLAN.md: Citation-first grounded answers (inline numbered citations, Sources block, clickable citation links in markdown renderer)
+- [x] 02-03-PLAN.md: Citation-first grounded answers (inline numbered citations, Sources block, clickable citation links in markdown renderer)
 - [ ] 02-04-PLAN.md: Web search and hybrid evidence policy (auto-trigger for recency/external intent, document-first retrieval, conflict-aware citations)
 
 ### Phase 3: Transparency and Evaluation
@@ -123,7 +123,7 @@ Note: Phase 5 (Sandbox and Output) can begin after Phase 2 if parallelizing with
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Foundation and Chat Pipeline | 6/6 | Complete | 2026-03-02 |
-| 2. Knowledge Layer | 2/4 | In Progress | - |
+| 2. Knowledge Layer | 3/4 | In Progress | - |
 | 3. Transparency and Evaluation | 0/2 | Not started | - |
 | 4. Self-Evolution Engine | 0/2 | Not started | - |
 | 5. Sandbox and Output | 0/2 | Not started | - |
