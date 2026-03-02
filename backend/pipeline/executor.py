@@ -56,6 +56,7 @@ class PipelineExecutor:
                     tools=tools,
                     executor_model=executor_model,
                 )
+                output = self._enforce_hybrid_conflict_policy(output)
                 step_results.append(
                     StepExecutionResult(
                         step_id=step.step_id,
@@ -76,3 +77,30 @@ class PipelineExecutor:
                 return ExecutionResult(success=False, step_results=step_results)
 
         return ExecutionResult(success=True, step_results=step_results)
+
+    @staticmethod
+    def _enforce_hybrid_conflict_policy(output: dict[str, Any]) -> dict[str, Any]:
+        if not isinstance(output, dict):
+            return output
+
+        doc_evidence = output.get("doc_evidence")
+        web_evidence = output.get("web_evidence")
+        if not isinstance(doc_evidence, list) or not isinstance(web_evidence, list):
+            return output
+        if not doc_evidence or not web_evidence:
+            return output
+
+        doc_claim = str(doc_evidence[0].get("text", "")).strip() if isinstance(doc_evidence[0], dict) else ""
+        web_claim = str(web_evidence[0].get("text", "")).strip() if isinstance(web_evidence[0], dict) else ""
+        if not doc_claim or not web_claim:
+            return output
+        if doc_claim.lower() == web_claim.lower():
+            return output
+
+        output = dict(output)
+        output["assistant_response"] = (
+            "Conflict detected between document and web evidence. "
+            f"Document evidence says: {doc_claim} "
+            f"Web evidence says: {web_claim}"
+        )
+        return output

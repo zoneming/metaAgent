@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from pydantic import ValidationError
 
 from backend.llm.client import LLMClient
@@ -25,7 +27,7 @@ class TaskPlanner:
         )
 
         try:
-            return ExecutionPlan.model_validate(response)
+            plan = ExecutionPlan.model_validate(response)
         except ValidationError:
             repair_response = self._llm_client.complete_json(
                 prompt=(
@@ -36,8 +38,62 @@ class TaskPlanner:
                 fallback_models=selected_model.fallback_models,
             )
             try:
-                return ExecutionPlan.model_validate(repair_response)
+                plan = ExecutionPlan.model_validate(repair_response)
             except ValidationError as exc:
                 raise ValueError(
                     "Unable to build a valid execution plan. Please try again."
                 ) from exc
+        return self._apply_search_policy(plan, user_request)
+
+    def _apply_search_policy(self, plan: ExecutionPlan, user_request: str) -> ExecutionPlan:
+        needs_web = _has_recency_or_external_intent(user_request)
+        doc_only = _is_document_only_request(user_request)
+
+        for step in plan.steps:
+            deduped_hints = list(dict.fromkeys(step.tool_hints))
+            if doc_only:
+                step.tool_hints = [hint for hint in deduped_hints if hint != "web.search"]
+                continue
+            if needs_web and "web.search" not in deduped_hints:
+                step.tool_hints = [*deduped_hints, "web.search"]
+                needs_web = False
+                continue
+            step.tool_hints = deduped_hints
+        return plan
+
+
+_RECENCY_OR_EXTERNAL_PATTERNS = (
+    r"\blatest\b",
+    r"\bcurrent\b",
+    r"\brecent\b",
+    r"\btoday\b",
+    r"\bthis week\b",
+    r"\byesterday\b",
+    r"\bnews\b",
+    r"\bonline\b",
+    r"\bweb\b",
+    r"\binternet\b",
+    r"\boutside\b",
+    r"\bexternal\b",
+)
+
+_DOCUMENT_ONLY_PATTERNS = (
+    r"\battached\b",
+    r"\buploaded\b",
+    r"\bthis pdf\b",
+    r"\bthe pdf\b",
+    r"\bthe document\b",
+    r"\baccording to\b",
+    r"\bfrom my file\b",
+)
+
+
+def _has_recency_or_external_intent(user_request: str) -> bool:
+    lowered = user_request.lower()
+    return any(re.search(pattern, lowered) for pattern in _RECENCY_OR_EXTERNAL_PATTERNS)
+
+
+def _is_document_only_request(user_request: str) -> bool:
+    lowered = user_request.lower()
+    has_doc_reference = any(re.search(pattern, lowered) for pattern in _DOCUMENT_ONLY_PATTERNS)
+    return has_doc_reference and not _has_recency_or_external_intent(user_request)
