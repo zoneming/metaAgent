@@ -32,6 +32,7 @@ class PipelineRuntime:
         *,
         user_request: str,
         context_messages: list[dict[str, str]] | None = None,
+        emit_tokens: bool = True,
     ) -> tuple[list[RuntimeStreamEvent], str]:
         context_window = (context_messages or [])[-self._max_history_messages :]
         pipeline_request = self._compose_pipeline_request(user_request, context_window)
@@ -53,8 +54,9 @@ class PipelineRuntime:
 
         assistant_text = self._extract_assistant_text(result, user_request)
         events.append(RuntimeStreamEvent(type="step_started", step="assistant_generation"))
-        for token in assistant_text.split():
-            events.append(RuntimeStreamEvent(type="token", token=token))
+        if emit_tokens:
+            for token in assistant_text.split():
+                events.append(RuntimeStreamEvent(type="token", token=token))
         events.append(RuntimeStreamEvent(type="step_completed", step="assistant_generation"))
 
         return events, assistant_text

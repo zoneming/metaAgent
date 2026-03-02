@@ -1,13 +1,23 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from typing import Protocol
 
 from backend.chat.repository import ChatRepository
 from backend.events.schema import DoneEvent, StepCompletedEvent, StepStartedEvent, TokenEvent
+from backend.knowledge.retrieve import EvidenceRecord
 from backend.pipeline.runtime import PipelineRuntime, RuntimeStreamEvent
 
 
 EmitEvent = Callable[[object], Awaitable[None]]
+
+
+class EvidenceResolver(Protocol):
+    def __call__(self, *, conversation_id: str, user_request: str) -> list[EvidenceRecord]: ...
+
+
+class CitationFormatter(Protocol):
+    def __call__(self, answer_text: str, evidence: list[EvidenceRecord]) -> str: ...
 
 
 class ChatService:
@@ -16,10 +26,14 @@ class ChatService:
         repository: ChatRepository,
         pipeline_runtime: PipelineRuntime,
         max_history_messages: int = 8,
+        evidence_resolver: EvidenceResolver | None = None,
+        citation_formatter: CitationFormatter | None = None,
     ) -> None:
         self._repository = repository
         self._pipeline_runtime = pipeline_runtime
         self._max_history_messages = max_history_messages
+        self._evidence_resolver = evidence_resolver
+        self._citation_formatter = citation_formatter
 
     async def run_message(
         self,
@@ -33,6 +47,7 @@ class ChatService:
         events, assistant_text = self._pipeline_runtime.execute_stream(
             user_request=content,
             context_messages=context_messages,
+            emit_tokens=False,
         )
 
         for event in events:
@@ -41,6 +56,22 @@ class ChatService:
                 run_id=run_id,
                 conversation_id=conversation_id,
                 emit=emit,
+            )
+
+        if self._evidence_resolver is not None and self._citation_formatter is not None:
+            evidence = self._evidence_resolver(
+                conversation_id=conversation_id,
+                user_request=content,
+            )
+            assistant_text = self._citation_formatter(assistant_text, evidence)
+
+        for token in assistant_text.split():
+            await emit(
+                TokenEvent(
+                    run_id=run_id,
+                    conversation_id=conversation_id,
+                    token=token,
+                )
             )
 
         await emit(DoneEvent(run_id=run_id, conversation_id=conversation_id))
