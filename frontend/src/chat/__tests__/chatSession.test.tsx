@@ -38,6 +38,10 @@ class MockTransport implements ChatTransport {
 }
 
 describe("useChatSession", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
   it("appends user text immediately and accumulates assistant tokens", async () => {
     const transport = new MockTransport();
     const { result } = renderHook(() => useChatSession(transport));
@@ -86,6 +90,57 @@ describe("useChatSession", () => {
     await waitFor(() => {
       expect(result.current.isStreaming).toBe(false);
       expect(result.current.activeRunId).toBeNull();
+    });
+  });
+
+  it("hydrates and resets persisted conversation state", async () => {
+    const storageConversationId = "conv-persisted";
+    window.localStorage.setItem("metaAgent.chat.activeConversationId", storageConversationId);
+    window.localStorage.setItem(
+      `metaAgent.chat.conversation:${storageConversationId}`,
+      JSON.stringify({
+        messages: [{ id: "msg-persisted", role: "assistant", content: "persisted reply" }]
+      })
+    );
+    const transport = new MockTransport();
+    const { result } = renderHook(() => useChatSession(transport));
+
+    await waitFor(() => {
+      expect(result.current.conversationId).toBe(storageConversationId);
+      expect(result.current.messages).toHaveLength(1);
+      expect(result.current.messages[0]).toMatchObject({ content: "persisted reply" });
+    });
+
+    act(() => {
+      result.current.newConversation();
+    });
+
+    await waitFor(() => {
+      expect(result.current.conversationId).not.toBe(storageConversationId);
+      expect(result.current.messages).toHaveLength(0);
+      expect(result.current.isStreaming).toBe(false);
+      expect(result.current.activeRunId).toBeNull();
+    });
+
+    expect(window.localStorage.getItem(`metaAgent.chat.conversation:${storageConversationId}`)).toBeNull();
+    expect(transport.newConversationCount).toBe(1);
+  });
+
+  it("sends cancel to transport when stop is triggered for active run", async () => {
+    const transport = new MockTransport();
+    const { result } = renderHook(() => useChatSession(transport));
+
+    act(() => {
+      transport.emit({ type: "conversation", conversation_id: "conv-stop" });
+      result.current.send("please stop");
+      transport.emit({ type: "ack", run_id: "run-stop", conversation_id: "conv-stop" });
+      result.current.stop();
+    });
+
+    await waitFor(() => {
+      expect(result.current.isStreaming).toBe(false);
+      expect(result.current.activeRunId).toBeNull();
+      expect(transport.cancels).toEqual(["run-stop"]);
     });
   });
 });
