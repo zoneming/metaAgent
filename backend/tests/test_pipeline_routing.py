@@ -1,5 +1,6 @@
 from backend.llm.client import LLMClient
 from backend.llm.model_policy import PipelineStageModelPolicy
+from backend.knowledge.web_search import TavilyWebSearchAdapter
 from backend.pipeline.executor import PipelineExecutor
 from backend.pipeline.classifier import TaskClassifier
 from backend.pipeline.contracts import ExecutionPlan, PlanStep, TaskClassification, TaskType
@@ -186,3 +187,39 @@ def test_executor_dispatch_order_and_model_policy_selection():
     assert result.success is True
     assert [entry[0] for entry in calls] == ["step-1", "step-2"]
     assert all(model == "executor-model" for _, model in calls)
+
+
+def test_tavily_adapter_normalizes_results_and_bounds_count():
+    adapter = TavilyWebSearchAdapter(api_key="test-key")
+
+    payload = adapter.search(
+        query="latest ai regulation updates",
+        max_results=2,
+        transport=lambda *_args, **_kwargs: {
+            "results": [
+                {"title": "A", "url": "https://a.example", "content": "first"},
+                {"title": "B", "url": "https://b.example", "content": "second"},
+                {"title": "C", "url": "https://c.example", "content": "third"},
+            ]
+        },
+    )
+
+    assert payload["ok"] is True
+    assert len(payload["results"]) == 2
+    assert payload["results"][0] == {
+        "title": "A",
+        "url": "https://a.example",
+        "snippet": "first",
+        "source_type": "web",
+    }
+
+
+def test_tavily_adapter_returns_safe_failure_when_key_missing():
+    adapter = TavilyWebSearchAdapter(api_key=None)
+
+    payload = adapter.search(query="what happened yesterday?")
+
+    assert payload["ok"] is False
+    assert payload["results"] == []
+    assert payload["error"]["code"] == "web_search_unavailable"
+    assert "unavailable" in payload["error"]["message"].lower()
