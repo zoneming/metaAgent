@@ -12,7 +12,7 @@ MetaAgent delivers a self-evolving AI research assistant in six phases, ordered 
 
 Decimal phases appear between their surrounding integers in numeric order.
 
-- [ ] **Phase 1: Foundation and Chat Pipeline** - End-to-end chat with classify-plan-execute agent pipeline
+- [x] **Phase 1: Foundation and Chat Pipeline** - End-to-end chat with classify-plan-execute agent pipeline
 - [ ] **Phase 2: Knowledge Layer** - Document upload, RAG retrieval, and web search with citations
 - [ ] **Phase 3: Transparency and Evaluation** - Agent visibility HUD and critic-based quality scoring
 - [ ] **Phase 4: Self-Evolution Engine** - Strategy adaptation, user feedback loop, and improvement indicators
@@ -31,13 +31,14 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. User can copy any response to clipboard and stop a response mid-generation
   4. System classifies the task, generates a multi-step plan, and executes it through the correct agent using the appropriate LLM model -- all gated through permission-aware tool routing
   5. When something fails, user sees a human-readable error message (not a stack trace), transient LLM errors auto-retry, and rate limits are communicated clearly
-**Plans**: TBD
+**Plans**: 5 plans
 
 Plans:
-- [ ] 01-01: Backend infrastructure (FastAPI, WebSocket, event bus, LLM abstraction via LiteLLM, SQLite)
-- [ ] 01-02: Core agent pipeline (task classifier, planner, execution engine, tool router, multi-model routing)
-- [ ] 01-03: Chat UI (React frontend with streaming, markdown, history, copy, stop, new conversation, error display)
-- [ ] 01-04: Integration and error handling (end-to-end pipeline wiring, retry logic, rate limit handling, error formatting)
+- [x] 01-01: Backend infrastructure (FastAPI, WebSocket, event bus, LLM abstraction via LiteLLM, SQLite)
+- [x] 01-02: Core agent pipeline (task classifier, planner, execution engine, tool router, multi-model routing)
+- [x] 01-03: Chat UI (React frontend with streaming, markdown, history, copy, stop, new conversation, error display)
+- [x] 01-04: Integration and error handling (end-to-end pipeline wiring, retry logic, rate limit handling, error formatting)
+- [x] 01-05: Frontend markdown and error UX polish
 
 ### Phase 2: Knowledge Layer
 **Goal**: User can upload documents and search the web to get cited, grounded research answers
@@ -119,7 +120,7 @@ Note: Phase 5 (Sandbox and Output) can begin after Phase 2 if parallelizing with
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Foundation and Chat Pipeline | 0/4 | Not started | - |
+| 1. Foundation and Chat Pipeline | 5/5 | Complete | 2026-03-02 |
 | 2. Knowledge Layer | 0/3 | Not started | - |
 | 3. Transparency and Evaluation | 0/2 | Not started | - |
 | 4. Self-Evolution Engine | 0/2 | Not started | - |

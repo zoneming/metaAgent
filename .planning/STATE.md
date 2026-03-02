@@ -1,3 +1,16 @@
+---
+gsd_state_version: 1.0
+milestone: v1.0
+milestone_name: milestone
+status: in_progress
+last_updated: "2026-03-02T03:34:51.042Z"
+progress:
+  total_phases: 1
+  completed_phases: 1
+  total_plans: 5
+  completed_plans: 5
+---
+
 # Project State
 
 ## Project Reference
@@ -10,30 +23,35 @@ See: .planning/PROJECT.md (updated 2026-03-01)
 ## Current Position
 
 Phase: 1 of 6 (Foundation and Chat Pipeline)
-Plan: 0 of 4 in current phase
-Status: Ready to plan
-Last activity: 2026-03-02 -- Roadmap created with 6 phases covering 33 v1 requirements
+Plan: 5 of 5 in current phase
+Status: Completed (Phase 1)
+Last activity: 2026-03-02 -- Completed 01-05 plan execution (frontend markdown and error UX polish)
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [██████████] 100%
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 0
-- Average duration: --
-- Total execution time: 0 hours
+- Total plans completed: 5
+- Average duration: 5.8min
+- Total execution time: 0.5 hours
 
 **By Phase:**
 
 | Phase | Plans | Total | Avg/Plan |
 |-------|-------|-------|----------|
-| - | - | - | - |
+| 01-foundation-and-chat-pipeline | 5 | 29min | 5.8min |
 
 **Recent Trend:**
-- Last 5 plans: --
-- Trend: --
+- Last 5 plans: 01-01 (4min), 01-02 (4min), 01-04 (5min), 01-03 (2min), 01-05 (14min)
+- Trend: Stable
 
 *Updated after each plan completion*
+| Phase 01-foundation-and-chat-pipeline P01 | 4min | 3 tasks | 9 files |
+| Phase 01-foundation-and-chat-pipeline P02 | 4m | 3 tasks | 10 files |
+| Phase 01-foundation-and-chat-pipeline P04 | 5m | 3 tasks | 10 files |
+| Phase 01-foundation-and-chat-pipeline P03 | 2m | 3 tasks | 5 files |
+| Phase 01-foundation-and-chat-pipeline P05 | 14m | 3 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -46,6 +64,19 @@ Recent decisions affecting current work:
 - [Roadmap]: Async/streaming-first from day one -- WebSocket for real-time chat
 - [Roadmap]: Evaluation must precede self-evolution -- no strategy changes without reliable scoring
 - [Roadmap]: Phase 5 (Sandbox) can parallelize with Phases 3-4 after Phase 2 completes
+- [Phase 01]: Persist all server websocket events with payload JSON for recovery and replay.
+- [Phase 01]: Track active run sessions with conversation metadata so cancellation emits full context.
+- [Phase 01]: Use SQLite WAL mode and busy_timeout pragmas for resilient concurrent writes.
+- [Phase 01]: Pipeline stage model selection is centralized in PipelineStageModelPolicy and consumed by classifier, planner, and executor.
+- [Phase 01]: Tool access is deny-by-default when an agent role has no explicit permission mapping.
+- [Phase 01-foundation-and-chat-pipeline]: Use ChatService as orchestration boundary for bounded context + runtime streaming.
+- [Phase 01-foundation-and-chat-pipeline]: Normalize websocket errors to code/message/retry_after_sec/trace_id and redact internals.
+- [Phase 01-foundation-and-chat-pipeline]: Apply retry policy through RetryingLLMClient wrapper with bounded exponential backoff.
+- [Phase 01-foundation-and-chat-pipeline]: Represent frontend streaming lifecycle with `isStreaming` + `activeRunId` in `useChatSession` and drive UI controls from that state.
+- [Phase 01-foundation-and-chat-pipeline]: Persist only conversation messages in localStorage keyed by `conversation_id`; keep in-flight run state in memory.
+- [Phase 01-foundation-and-chat-pipeline]: Queue websocket outbound messages while disconnected and reconnect with bounded exponential backoff.
+- [Phase 01-foundation-and-chat-pipeline]: Keep assistant markdown rendering centralized in MessageMarkdown and copy interaction in MessageBubble for testability.
+- [Phase 01-foundation-and-chat-pipeline]: Translate normalized websocket error envelopes via getErrorMessage and never render backend internal details in chat alerts.
 
 ### Pending Todos
 
@@ -60,5 +91,5 @@ None yet.
 ## Session Continuity
 
 Last session: 2026-03-02
-Stopped at: Roadmap created, ready to plan Phase 1
+Stopped at: Completed 01-foundation-and-chat-pipeline-05-PLAN.md
 Resume file: None

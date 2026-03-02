@@ -7,13 +7,13 @@
 
 ### Chat Experience
 
-- [ ] **CHAT-01**: User sends a message and sees a streaming response rendered word-by-word
-- [ ] **CHAT-02**: Responses render with full markdown (headers, bold, lists, code blocks, tables)
-- [ ] **CHAT-03**: Conversation history persists across page refresh (local/session storage)
-- [ ] **CHAT-04**: User can ask follow-up questions that reference prior messages in the conversation
-- [ ] **CHAT-05**: User can copy any response to clipboard with one click
-- [ ] **CHAT-06**: User can start a new conversation that clears prior context
-- [ ] **CHAT-07**: User can stop a response mid-generation
+- [x] **CHAT-01**: User sends a message and sees a streaming response rendered word-by-word
+- [x] **CHAT-02**: Responses render with full markdown (headers, bold, lists, code blocks, tables)
+- [x] **CHAT-03**: Conversation history persists across page refresh (local/session storage)
+- [x] **CHAT-04**: User can ask follow-up questions that reference prior messages in the conversation
+- [x] **CHAT-05**: User can copy any response to clipboard with one click
+- [x] **CHAT-06**: User can start a new conversation that clears prior context
+- [x] **CHAT-07**: User can stop a response mid-generation
 
 ### Document Handling
 
@@ -29,11 +29,11 @@
 
 ### Core Agent Pipeline
 
-- [ ] **AGENT-01**: System classifies incoming tasks by type (research, summarize, analyze, etc.)
-- [ ] **AGENT-02**: LLM-based planner creates multi-step execution plans for each task
-- [ ] **AGENT-03**: Execution engine runs plan steps through appropriate agents (RAG, web search, worker)
-- [ ] **AGENT-04**: Permission-aware tool router gates all tool access — no tool directly accessible to LLM
-- [ ] **AGENT-05**: Multi-model support — different LLMs for different agents/tasks
+- [x] **AGENT-01**: System classifies incoming tasks by type (research, summarize, analyze, etc.)
+- [x] **AGENT-02**: LLM-based planner creates multi-step execution plans for each task
+- [x] **AGENT-03**: Execution engine runs plan steps through appropriate agents (RAG, web search, worker)
+- [x] **AGENT-04**: Permission-aware tool router gates all tool access — no tool directly accessible to LLM
+- [x] **AGENT-05**: Multi-model support — different LLMs for different agents/tasks
 - [ ] **AGENT-06**: Sandboxed code execution via Docker (network-isolated, memory-limited, auto-destroyed)
 
 ### Agent Transparency
@@ -58,9 +58,9 @@
 
 ### Error Handling
 
-- [ ] **ERR-01**: System shows human-readable error messages when things fail (not stack traces)
-- [ ] **ERR-02**: Transient LLM API errors auto-retry with exponential backoff
-- [ ] **ERR-03**: System communicates rate limits or overload clearly to the user
+- [x] **ERR-01**: System shows human-readable error messages when things fail (not stack traces)
+- [x] **ERR-02**: Transient LLM API errors auto-retry with exponential backoff
+- [x] **ERR-03**: System communicates rate limits or overload clearly to the user
 
 ## v2 Requirements
 
@@ -124,24 +124,24 @@
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| CHAT-01 | Phase 1 | Pending |
-| CHAT-02 | Phase 1 | Pending |
-| CHAT-03 | Phase 1 | Pending |
-| CHAT-04 | Phase 1 | Pending |
-| CHAT-05 | Phase 1 | Pending |
-| CHAT-06 | Phase 1 | Pending |
-| CHAT-07 | Phase 1 | Pending |
+| CHAT-01 | Phase 1 | Complete |
+| CHAT-02 | Phase 1 | Complete |
+| CHAT-03 | Phase 1 | Complete |
+| CHAT-04 | Phase 1 | Complete |
+| CHAT-05 | Phase 1 | Complete |
+| CHAT-06 | Phase 1 | Complete |
+| CHAT-07 | Phase 1 | Complete |
 | DOC-01 | Phase 2 | Pending |
 | DOC-02 | Phase 2 | Pending |
 | DOC-03 | Phase 2 | Pending |
 | SRCH-01 | Phase 2 | Pending |
 | SRCH-02 | Phase 2 | Pending |
 | SRCH-03 | Phase 2 | Pending |
-| AGENT-01 | Phase 1 | Pending |
-| AGENT-02 | Phase 1 | Pending |
-| AGENT-03 | Phase 1 | Pending |
-| AGENT-04 | Phase 1 | Pending |
-| AGENT-05 | Phase 1 | Pending |
+| AGENT-01 | Phase 1 | Complete |
+| AGENT-02 | Phase 1 | Complete |
+| AGENT-03 | Phase 1 | Complete |
+| AGENT-04 | Phase 1 | Complete |
+| AGENT-05 | Phase 1 | Complete |
 | AGENT-06 | Phase 5 | Pending |
 | TRANS-01 | Phase 3 | Pending |
 | TRANS-02 | Phase 3 | Pending |
@@ -154,9 +154,9 @@
 | OUT-01 | Phase 5 | Pending |
 | OUT-02 | Phase 5 | Pending |
 | OUT-03 | Phase 5 | Pending |
-| ERR-01 | Phase 1 | Pending |
-| ERR-02 | Phase 1 | Pending |
-| ERR-03 | Phase 1 | Pending |
+| ERR-01 | Phase 1 | Complete |
+| ERR-02 | Phase 1 | Complete |
+| ERR-03 | Phase 1 | Complete |
 
 **Coverage:**
 - v1 requirements: 33 total
