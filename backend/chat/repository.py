@@ -70,6 +70,24 @@ class ChatRepository:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def list_messages_window(self, conversation_id: str, max_messages: int) -> list[dict[str, object]]:
+        with self._lock:
+            rows = self._connection.execute(
+                """
+                SELECT conversation_id, role, content, run_id, created_at
+                FROM (
+                    SELECT conversation_id, role, content, run_id, created_at, id
+                    FROM messages
+                    WHERE conversation_id = ?
+                    ORDER BY id DESC
+                    LIMIT ?
+                ) recent
+                ORDER BY id ASC
+                """,
+                (conversation_id, max_messages),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def list_events(self, conversation_id: str) -> list[dict[str, object]]:
         with self._lock:
             rows = self._connection.execute(

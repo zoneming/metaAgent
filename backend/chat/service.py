@@ -1,0 +1,109 @@
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+
+from backend.chat.repository import ChatRepository
+from backend.events.schema import DoneEvent, StepCompletedEvent, StepStartedEvent, TokenEvent
+from backend.pipeline.runtime import PipelineRuntime, RuntimeStreamEvent
+
+
+EmitEvent = Callable[[object], Awaitable[None]]
+
+
+class ChatService:
+    def __init__(
+        self,
+        repository: ChatRepository,
+        pipeline_runtime: PipelineRuntime,
+        max_history_messages: int = 8,
+    ) -> None:
+        self._repository = repository
+        self._pipeline_runtime = pipeline_runtime
+        self._max_history_messages = max_history_messages
+
+    async def run_message(
+        self,
+        *,
+        run_id: str,
+        conversation_id: str,
+        content: str,
+        emit: EmitEvent,
+    ) -> str:
+        context_messages = self._load_context_messages(conversation_id, run_id)
+        events, assistant_text = self._pipeline_runtime.execute_stream(
+            user_request=content,
+            context_messages=context_messages,
+        )
+
+        for event in events:
+            await self._emit_runtime_event(
+                event=event,
+                run_id=run_id,
+                conversation_id=conversation_id,
+                emit=emit,
+            )
+
+        await emit(DoneEvent(run_id=run_id, conversation_id=conversation_id))
+        self._repository.append_message(
+            conversation_id=conversation_id,
+            role="assistant",
+            content=assistant_text,
+            run_id=run_id,
+        )
+        return assistant_text
+
+    def _load_context_messages(self, conversation_id: str, run_id: str) -> list[dict[str, str]]:
+        history = self._repository.list_messages_window(
+            conversation_id=conversation_id,
+            max_messages=self._max_history_messages + 1,
+        )
+
+        if history:
+            latest = history[-1]
+            if latest.get("run_id") == run_id and latest.get("role") == "user":
+                history = history[:-1]
+
+        return [
+            {
+                "role": str(message["role"]),
+                "content": str(message["content"]),
+            }
+            for message in history
+        ]
+
+    @staticmethod
+    async def _emit_runtime_event(
+        *,
+        event: RuntimeStreamEvent,
+        run_id: str,
+        conversation_id: str,
+        emit: EmitEvent,
+    ) -> None:
+        if event.type == "step_started" and event.step:
+            await emit(
+                StepStartedEvent(
+                    run_id=run_id,
+                    conversation_id=conversation_id,
+                    step=event.step,
+                )
+            )
+            return
+
+        if event.type == "step_completed" and event.step:
+            await emit(
+                StepCompletedEvent(
+                    run_id=run_id,
+                    conversation_id=conversation_id,
+                    step=event.step,
+                )
+            )
+            return
+
+        if event.type == "token" and event.token:
+            await emit(
+                TokenEvent(
+                    run_id=run_id,
+                    conversation_id=conversation_id,
+                    token=event.token,
+                )
+            )

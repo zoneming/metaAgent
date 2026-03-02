@@ -1,34 +1,29 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterable
 from uuid import uuid4
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from backend.chat.repository import ChatRepository
+from backend.chat.service import ChatService
 from backend.chat.session_manager import SessionManager
 from backend.events.schema import (
     AckEvent,
     CancelledEvent,
     ClientMessage,
     ConversationEvent,
-    DoneEvent,
     ErrorEvent,
-    StepCompletedEvent,
-    StepStartedEvent,
-    TokenEvent,
     parse_client_message,
     serialize_server_event,
 )
 
 
-def default_token_generator(content: str) -> Iterable[str]:
-    for token in ["Echo:"] + content.split():
-        yield token
-
-
-def build_router(session_manager: SessionManager, repository: ChatRepository) -> APIRouter:
+def build_router(
+    session_manager: SessionManager,
+    repository: ChatRepository,
+    chat_service: ChatService,
+) -> APIRouter:
     router = APIRouter()
 
     @router.websocket("/ws/chat")
@@ -54,35 +49,23 @@ def build_router(session_manager: SessionManager, repository: ChatRepository) ->
         await emit(ConversationEvent(conversation_id=current_conversation_id))
 
         async def run_stream(run_id: str, conversation_id: str, content: str) -> None:
-            assistant_tokens: list[str] = []
             try:
-                await emit(
-                    StepStartedEvent(
-                        run_id=run_id,
-                        conversation_id=conversation_id,
-                        step="assistant_generation",
-                    )
-                )
-                for token in default_token_generator(content):
-                    await emit(TokenEvent(run_id=run_id, conversation_id=conversation_id, token=token))
-                    assistant_tokens.append(token)
-                    await asyncio.sleep(0.01)
-                await emit(
-                    StepCompletedEvent(
-                        run_id=run_id,
-                        conversation_id=conversation_id,
-                        step="assistant_generation",
-                    )
-                )
-                await emit(DoneEvent(run_id=run_id, conversation_id=conversation_id))
-                repository.append_message(
-                    conversation_id=conversation_id,
-                    role="assistant",
-                    content=" ".join(assistant_tokens),
+                await chat_service.run_message(
                     run_id=run_id,
+                    conversation_id=conversation_id,
+                    content=content,
+                    emit=emit,
                 )
             except asyncio.CancelledError:
                 return
+            except Exception as exc:  # noqa: BLE001
+                await emit(
+                    ErrorEvent(
+                        run_id=run_id,
+                        conversation_id=conversation_id,
+                        message=str(exc),
+                    )
+                )
             finally:
                 await session_manager.pop(run_id)
 
@@ -128,7 +111,7 @@ def build_router(session_manager: SessionManager, repository: ChatRepository) ->
                     continue
         except WebSocketDisconnect:
             return
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             await emit(
                 ErrorEvent(
                     run_id=None,
