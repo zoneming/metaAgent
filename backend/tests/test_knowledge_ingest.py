@@ -89,3 +89,74 @@ def test_ingest_stores_chunks_with_source_metadata(tmp_path: Path) -> None:
         assert chunk.page_start >= 1
         assert chunk.page_end >= chunk.page_start
         assert chunk.text.strip()
+
+
+def test_multi_document_ingestion_is_conversation_isolated(tmp_path: Path) -> None:
+    repo = ChatRepository(str(tmp_path / "chat.db"))
+    store = InMemoryKnowledgeStore()
+    service = KnowledgeIngestService(
+        repository=repo,
+        store=store,
+        page_extractor=lambda pdf_bytes: [(1, pdf_bytes.decode("utf-8"))],
+        chunk_size=24,
+        chunk_overlap=4,
+    )
+
+    doc_a = service.ingest_pdf(
+        conversation_id="conv-shared",
+        filename="alpha.pdf",
+        pdf_bytes=b"alpha facts alpha facts",
+    ).document
+    doc_b = service.ingest_pdf(
+        conversation_id="conv-shared",
+        filename="beta.pdf",
+        pdf_bytes=b"beta facts beta facts",
+    ).document
+    doc_other = service.ingest_pdf(
+        conversation_id="conv-other",
+        filename="gamma.pdf",
+        pdf_bytes=b"gamma facts gamma facts",
+    ).document
+
+    shared_chunks = store.list_chunks("conv-shared")
+    assert shared_chunks
+    assert {chunk.document_id for chunk in shared_chunks} == {doc_a.document_id, doc_b.document_id}
+
+    other_chunks = store.list_chunks("conv-other")
+    assert other_chunks
+    assert {chunk.document_id for chunk in other_chunks} == {doc_other.document_id}
+
+
+def test_detached_documents_are_excluded_from_retrieval_helper(tmp_path: Path) -> None:
+    repo = ChatRepository(str(tmp_path / "chat.db"))
+    store = InMemoryKnowledgeStore()
+    service = KnowledgeIngestService(
+        repository=repo,
+        store=store,
+        page_extractor=lambda pdf_bytes: [(1, pdf_bytes.decode("utf-8"))],
+        chunk_size=18,
+        chunk_overlap=3,
+    )
+
+    old_doc = service.ingest_pdf(
+        conversation_id="conv-detach",
+        filename="old.pdf",
+        pdf_bytes=b"old evidence old evidence",
+    ).document
+    new_doc = service.ingest_pdf(
+        conversation_id="conv-detach",
+        filename="new.pdf",
+        pdf_bytes=b"new evidence new evidence",
+    ).document
+
+    repo.detach_conversation_document(
+        conversation_id="conv-detach",
+        document_id=old_doc.document_id,
+    )
+
+    retrieval_chunks = service.list_retrieval_chunks("conv-detach")
+    assert retrieval_chunks
+    assert {chunk.document_id for chunk in retrieval_chunks} == {new_doc.document_id}
+
+    all_chunks = store.list_chunks("conv-detach")
+    assert old_doc.document_id in {chunk.document_id for chunk in all_chunks}

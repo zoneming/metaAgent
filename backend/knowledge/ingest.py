@@ -65,6 +65,20 @@ class KnowledgeIngestService:
         )
         return IngestionResult(document=document, chunk_count=len(chunks))
 
+    def list_retrieval_chunks(self, conversation_id: str) -> list[KnowledgeChunk]:
+        active_documents = self._repository.list_conversation_documents(
+            conversation_id,
+            active_only=True,
+        )
+        if not active_documents:
+            return []
+
+        active_document_ids = [document.document_id for document in active_documents]
+        return self._store.list_chunks(
+            conversation_id=conversation_id,
+            document_ids=active_document_ids,
+        )
+
     def _chunk_pages(
         self,
         *,
