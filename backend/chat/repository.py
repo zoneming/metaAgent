@@ -6,6 +6,7 @@ from threading import RLock
 from uuid import uuid4
 
 from backend.db.connection import create_sqlite_connection
+from backend.knowledge.models import ConversationDocument
 
 
 class ChatRepository:
@@ -103,6 +104,68 @@ class ChatRepository:
         for entry in events:
             entry["payload"] = json.loads(str(entry.pop("payload_json")))
         return events
+
+    def create_conversation_document(
+        self,
+        conversation_id: str,
+        filename: str,
+        document_id: str | None = None,
+    ) -> ConversationDocument:
+        identifier = document_id or uuid4().hex
+        with self._lock, self._connection:
+            self._ensure_conversation(conversation_id)
+            self._connection.execute(
+                """
+                INSERT INTO conversation_documents(document_id, conversation_id, filename)
+                VALUES (?, ?, ?)
+                """,
+                (identifier, conversation_id, filename),
+            )
+            row = self._connection.execute(
+                """
+                SELECT document_id, conversation_id, filename, created_at, detached_at
+                FROM conversation_documents
+                WHERE conversation_id = ? AND document_id = ?
+                """,
+                (conversation_id, identifier),
+            ).fetchone()
+        if row is None:
+            raise RuntimeError("Failed to create conversation document")
+        return ConversationDocument.from_row(row)
+
+    def list_conversation_documents(
+        self,
+        conversation_id: str,
+        *,
+        active_only: bool = True,
+    ) -> list[ConversationDocument]:
+        where_clause = "WHERE conversation_id = ?"
+        params: list[object] = [conversation_id]
+        if active_only:
+            where_clause += " AND detached_at IS NULL"
+
+        query = f"""
+            SELECT document_id, conversation_id, filename, created_at, detached_at
+            FROM conversation_documents
+            {where_clause}
+            ORDER BY rowid ASC
+        """
+
+        with self._lock:
+            rows = self._connection.execute(query, params).fetchall()
+        return [ConversationDocument.from_row(row) for row in rows]
+
+    def detach_conversation_document(self, conversation_id: str, document_id: str) -> bool:
+        with self._lock, self._connection:
+            cursor = self._connection.execute(
+                """
+                UPDATE conversation_documents
+                SET detached_at = COALESCE(detached_at, CURRENT_TIMESTAMP)
+                WHERE conversation_id = ? AND document_id = ?
+                """,
+                (conversation_id, document_id),
+            )
+        return cursor.rowcount > 0
 
     def _ensure_conversation(self, conversation_id: str) -> None:
         self._connection.execute(

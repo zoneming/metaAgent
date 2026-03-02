@@ -32,3 +32,14 @@ CREATE INDEX IF NOT EXISTS idx_events_conversation_created
 CREATE INDEX IF NOT EXISTS idx_events_run_id
     ON events(run_id);
 
+CREATE TABLE IF NOT EXISTS conversation_documents (
+    document_id TEXT PRIMARY KEY,
+    conversation_id TEXT NOT NULL,
+    filename TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    detached_at TEXT,
+    FOREIGN KEY(conversation_id) REFERENCES conversations(conversation_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_conversation_documents_active
+    ON conversation_documents(conversation_id, detached_at, created_at);
