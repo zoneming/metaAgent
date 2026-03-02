@@ -2,9 +2,9 @@ from backend.llm.client import LLMClient
 from backend.llm.model_policy import PipelineStageModelPolicy
 from backend.pipeline.executor import PipelineExecutor
 from backend.pipeline.classifier import TaskClassifier
-from backend.pipeline.contracts import ExecutionPlan, PlanStep, TaskType
+from backend.pipeline.contracts import ExecutionPlan, PlanStep, TaskClassification, TaskType
 from backend.pipeline.planner import TaskPlanner
-from backend.tools.router import PermissionDeniedError, ToolRouter
+from backend.tools.router import ToolRouter
 
 
 class FakeLLMClient(LLMClient):
@@ -108,3 +108,81 @@ def test_tool_router_blocks_unauthorized_tool():
     assert failed_step.step_id == "step-unauthorized"
     assert failed_step.error
     assert "not permitted" in failed_step.error.lower()
+
+
+def test_planner_repair_attempt_produces_valid_plan():
+    policy = PipelineStageModelPolicy(
+        classifier_model="classify-model",
+        planner_model="planner-model",
+        executor_model="executor-model",
+    )
+    llm_client = FakeLLMClient(
+        responses=[
+            {"steps": [{"agent_role": "research"}]},
+            {
+                "steps": [
+                    {
+                        "step_id": "step-1",
+                        "agent_role": "research",
+                        "goal": "Collect sources",
+                        "tool_hints": ["web.search"],
+                    }
+                ]
+            },
+        ]
+    )
+    planner = TaskPlanner(llm_client=llm_client, model_policy=policy)
+    classification = TaskClassification(task_type=TaskType.RESEARCH, confidence=0.9)
+
+    plan = planner.plan("Find sources", classification)
+    assert len(plan.steps) == 1
+    assert llm_client.calls[0]["model"] == "planner-model"
+    assert llm_client.calls[1]["model"] == "planner-model"
+
+
+def test_executor_dispatch_order_and_model_policy_selection():
+    calls: list[tuple[str, str | None]] = []
+
+    def research_agent(**kwargs):
+        calls.append((kwargs["step"].step_id, kwargs["executor_model"]))
+        return {"agent": "research", "step": kwargs["step"].step_id}
+
+    def writer_agent(**kwargs):
+        calls.append((kwargs["step"].step_id, kwargs["executor_model"]))
+        return {"agent": "writer", "step": kwargs["step"].step_id}
+
+    router = ToolRouter(tool_handlers={}, permissions={})
+    policy = PipelineStageModelPolicy(
+        classifier_model="classify-model",
+        planner_model="planner-model",
+        executor_model="executor-model",
+        classifier_fallbacks=["classify-fallback"],
+        planner_fallbacks=["planner-fallback"],
+        executor_fallbacks=["executor-fallback"],
+    )
+    executor = PipelineExecutor(
+        registry={"research": research_agent, "writer": writer_agent},
+        tool_router=router,
+        model_policy=policy,
+    )
+    plan = ExecutionPlan(
+        steps=[
+            PlanStep(
+                step_id="step-1",
+                agent_role="research",
+                goal="Research topic",
+                tool_hints=[],
+            ),
+            PlanStep(
+                step_id="step-2",
+                agent_role="writer",
+                goal="Write summary",
+                tool_hints=[],
+            ),
+        ]
+    )
+
+    result = executor.execute(user_request="summarize", plan=plan)
+    assert result.success is True
+    assert [entry[0] for entry in calls] == ["step-1", "step-2"]
+    assert all(model == "executor-model" for _, model in calls)
