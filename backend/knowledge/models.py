@@ -26,3 +26,32 @@ class ConversationDocument:
                 else None
             ),
         )
+
+
+@dataclass(frozen=True)
+class KnowledgeChunk:
+    chunk_id: str
+    conversation_id: str
+    document_id: str
+    filename: str
+    text: str
+    chunk_index: int
+    page_start: int
+    page_end: int
+
+    def metadata(self) -> dict[str, object]:
+        return {
+            "chunk_id": self.chunk_id,
+            "conversation_id": self.conversation_id,
+            "document_id": self.document_id,
+            "filename": self.filename,
+            "chunk_index": self.chunk_index,
+            "page_start": self.page_start,
+            "page_end": self.page_end,
+        }
+
+
+@dataclass(frozen=True)
+class IngestionResult:
+    document: ConversationDocument
+    chunk_count: int
