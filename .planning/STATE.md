@@ -3,12 +3,12 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: unknown
-last_updated: "2026-03-02T09:52:52.648Z"
+last_updated: "2026-03-02T10:02:26.046Z"
 progress:
   total_phases: 2
-  completed_phases: 1
+  completed_phases: 2
   total_plans: 10
-  completed_plans: 9
+  completed_plans: 10
 ---
 
 # Project State
@@ -18,23 +18,23 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-01)
 
 **Core value:** The system must intelligently route tasks through the right agents and tools, then learn from the results to get better over time.
-**Current focus:** Phase 2 - Knowledge Layer
+**Current focus:** Phase 3 - Transparency and Evaluation
 
 ## Current Position
 
-Phase: 2 of 6 (Knowledge Layer)
-Plan: 3 of 4 in current phase
-Status: In Progress (Phase 2)
-Last activity: 2026-03-02 -- Completed 02-03 plan execution (citation-first grounded answers and clickable source rendering)
+Phase: 3 of 6 (Transparency and Evaluation)
+Plan: 0 of 2 in current phase
+Status: Ready to Plan (Phase 3)
+Last activity: 2026-03-02 -- Completed 02-04 plan execution (web search + hybrid evidence policy)
 
-Progress: [█████████░] 90%
+Progress: [██████████] 100%
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 9
-- Average duration: 6.1min
-- Total execution time: 0.9 hours
+- Total plans completed: 10
+- Average duration: 6.2min
+- Total execution time: 1.0 hours
 
 **By Phase:**
 
@@ -43,8 +43,8 @@ Progress: [█████████░] 90%
 | 01-foundation-and-chat-pipeline | 6 | 33min | 5.5min |
 
 **Recent Trend:**
-- Last 5 plans: 01-06 (4min), 02-01 (3min), 02-02 (9min), 02-03 (10min)
-- Trend: Increased as Phase 2 added citation and rendering complexity
+- Last 5 plans: 02-01 (3min), 02-02 (9min), 02-03 (10min), 02-04 (7min)
+- Trend: Stable after Phase 2 hybrid retrieval/search integration
 
 *Updated after each plan completion*
 | Phase 01-foundation-and-chat-pipeline P01 | 4min | 3 tasks | 9 files |
@@ -56,6 +56,7 @@ Progress: [█████████░] 90%
 | Phase 02-knowledge-layer P01 | 3m | 3 tasks | 7 files |
 | Phase 02-knowledge-layer P02 | 9m | 3 tasks | 12 files |
 | Phase 02-knowledge-layer P03 | 10m | 3 tasks | 11 files |
+| Phase 02-knowledge-layer P04 | 7m | 3 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -90,6 +91,8 @@ Recent decisions affecting current work:
 - [Phase 02-knowledge-layer]: Citation numbering and Sources mapping are generated server-side before token emission.
 - [Phase 02-knowledge-layer]: Response formatting labels weak and unreachable evidence instead of omitting it.
 - [Phase 02-knowledge-layer]: Offline environment fallback uses local compatibility shims for react-markdown/remark-gfm imports.
+- [Phase 02-knowledge-layer]: Planner applies deterministic recency/external trigger heuristics while suppressing web search for document-only prompts.
+- [Phase 02-knowledge-layer]: Hybrid answer formatting adds explicit doc/web attribution and conflict text before citation rendering.
 
 ### Pending Todos
 
@@ -104,5 +107,5 @@ None yet.
 ## Session Continuity
 
 Last session: 2026-03-02
-Stopped at: Completed 02-knowledge-layer-03-PLAN.md
+Stopped at: Completed 02-knowledge-layer-04-PLAN.md
 Resume file: None

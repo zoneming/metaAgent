@@ -13,7 +13,7 @@ MetaAgent delivers a self-evolving AI research assistant in six phases, ordered 
 Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 1: Foundation and Chat Pipeline** - End-to-end chat with classify-plan-execute agent pipeline
-- [ ] **Phase 2: Knowledge Layer** - Document upload, RAG retrieval, and web search with citations
+- [x] **Phase 2: Knowledge Layer** - Document upload, RAG retrieval, and web search with citations
 - [ ] **Phase 3: Transparency and Evaluation** - Agent visibility HUD and critic-based quality scoring
 - [ ] **Phase 4: Self-Evolution Engine** - Strategy adaptation, user feedback loop, and improvement indicators
 - [ ] **Phase 5: Sandbox and Output** - Sandboxed code execution, structured output, and PDF export
@@ -55,7 +55,7 @@ Plans:
 - [x] 02-01-PLAN.md: Conversation-scoped document ingestion foundation (metadata schema, parse/chunk/store, detach-aware retrieval primitives)
 - [x] 02-02-PLAN.md: Upload lifecycle UX (attach button, Uploading->Processing->Ready status, retry failures, explicit detach controls)
 - [x] 02-03-PLAN.md: Citation-first grounded answers (inline numbered citations, Sources block, clickable citation links in markdown renderer)
-- [ ] 02-04-PLAN.md: Web search and hybrid evidence policy (auto-trigger for recency/external intent, document-first retrieval, conflict-aware citations)
+- [x] 02-04-PLAN.md: Web search and hybrid evidence policy (auto-trigger for recency/external intent, document-first retrieval, conflict-aware citations)
 
 ### Phase 3: Transparency and Evaluation
 **Goal**: User can see what the system is doing at every step and how well it performed
@@ -123,7 +123,7 @@ Note: Phase 5 (Sandbox and Output) can begin after Phase 2 if parallelizing with
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Foundation and Chat Pipeline | 6/6 | Complete | 2026-03-02 |
-| 2. Knowledge Layer | 3/4 | In Progress | - |
+| 2. Knowledge Layer | 4/4 | Complete | 2026-03-02 |
 | 3. Transparency and Evaluation | 0/2 | Not started | - |
 | 4. Self-Evolution Engine | 0/2 | Not started | - |
 | 5. Sandbox and Output | 0/2 | Not started | - |

@@ -23,7 +23,7 @@
 
 ### Search & Retrieval
 
-- [ ] **SRCH-01**: System searches the public web when the task requires current or external information
+- [x] **SRCH-01**: System searches the public web when the task requires current or external information
 - [x] **SRCH-02**: Responses include numbered source citations inline
 - [x] **SRCH-03**: Citations link to the original source URL (clickable)
 
@@ -134,7 +134,7 @@
 | DOC-01 | Phase 2 | Complete |
 | DOC-02 | Phase 2 | Complete |
 | DOC-03 | Phase 2 | Complete |
-| SRCH-01 | Phase 2 | Pending |
+| SRCH-01 | Phase 2 | Complete |
 | SRCH-02 | Phase 2 | Complete |
 | SRCH-03 | Phase 2 | Complete |
 | AGENT-01 | Phase 1 | Complete |
