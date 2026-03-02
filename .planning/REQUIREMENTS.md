@@ -17,8 +17,8 @@
 
 ### Document Handling
 
-- [ ] **DOC-01**: User can upload a PDF file through the chat UI
-- [ ] **DOC-02**: System parses, chunks, and embeds uploaded PDF for retrieval
+- [x] **DOC-01**: User can upload a PDF file through the chat UI
+- [x] **DOC-02**: System parses, chunks, and embeds uploaded PDF for retrieval
 - [ ] **DOC-03**: User can ask questions about uploaded PDF and get accurate answers grounded in document content
 
 ### Search & Retrieval
@@ -131,8 +131,8 @@
 | CHAT-05 | Phase 1 | Complete |
 | CHAT-06 | Phase 1 | Complete |
 | CHAT-07 | Phase 1 | Complete |
-| DOC-01 | Phase 2 | Pending |
-| DOC-02 | Phase 2 | Pending |
+| DOC-01 | Phase 2 | Complete |
+| DOC-02 | Phase 2 | Complete |
 | DOC-03 | Phase 2 | Pending |
 | SRCH-01 | Phase 2 | Pending |
 | SRCH-02 | Phase 2 | Pending |

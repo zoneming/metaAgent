@@ -49,12 +49,13 @@ Plans:
   1. User uploads a PDF through the chat UI and asks questions about it, receiving answers grounded in the document content (not hallucinated)
   2. System searches the public web when a question requires current or external information
   3. Responses include numbered source citations inline, and each citation links to the original source URL (clickable)
-**Plans**: TBD
+**Plans**: 4 plans
 
 Plans:
-- [ ] 02-01: Document pipeline (PDF upload UI, parsing with PyMuPDF, semantic chunking, embedding, ChromaDB storage)
-- [ ] 02-02: RAG retrieval and grounded answering (hybrid retrieval, context injection, citation enforcement, document Q&A)
-- [ ] 02-03: Web search integration (Tavily API, search agent, inline citations with clickable source links)
+- [x] 02-01-PLAN.md: Conversation-scoped document ingestion foundation (metadata schema, parse/chunk/store, detach-aware retrieval primitives)
+- [x] 02-02-PLAN.md: Upload lifecycle UX (attach button, Uploading->Processing->Ready status, retry failures, explicit detach controls)
+- [ ] 02-03-PLAN.md: Citation-first grounded answers (inline numbered citations, Sources block, clickable citation links in markdown renderer)
+- [ ] 02-04-PLAN.md: Web search and hybrid evidence policy (auto-trigger for recency/external intent, document-first retrieval, conflict-aware citations)
 
 ### Phase 3: Transparency and Evaluation
 **Goal**: User can see what the system is doing at every step and how well it performed
@@ -122,7 +123,7 @@ Note: Phase 5 (Sandbox and Output) can begin after Phase 2 if parallelizing with
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Foundation and Chat Pipeline | 6/6 | Complete | 2026-03-02 |
-| 2. Knowledge Layer | 0/3 | Not started | - |
+| 2. Knowledge Layer | 2/4 | In Progress | - |
 | 3. Transparency and Evaluation | 0/2 | Not started | - |
 | 4. Self-Evolution Engine | 0/2 | Not started | - |
 | 5. Sandbox and Output | 0/2 | Not started | - |

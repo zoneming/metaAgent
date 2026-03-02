@@ -3,12 +3,12 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: unknown
-last_updated: "2026-03-02T05:41:50.682Z"
+last_updated: "2026-03-02T09:50:48.114Z"
 progress:
-  total_phases: 1
+  total_phases: 2
   completed_phases: 1
-  total_plans: 6
-  completed_plans: 6
+  total_plans: 10
+  completed_plans: 8
 ---
 
 # Project State
@@ -18,23 +18,23 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-01)
 
 **Core value:** The system must intelligently route tasks through the right agents and tools, then learn from the results to get better over time.
-**Current focus:** Phase 1 - Foundation and Chat Pipeline
+**Current focus:** Phase 2 - Knowledge Layer
 
 ## Current Position
 
-Phase: 1 of 6 (Foundation and Chat Pipeline)
-Plan: 6 of 6 in current phase
-Status: Completed (Phase 1)
-Last activity: 2026-03-02 -- Completed 01-06 plan execution (websocket contract alignment and live verification)
+Phase: 2 of 6 (Knowledge Layer)
+Plan: 2 of 4 in current phase
+Status: In Progress (Phase 2)
+Last activity: 2026-03-02 -- Completed 02-02 plan execution (chat-native upload lifecycle and detach UX)
 
-Progress: [██████████] 100%
+Progress: [████████░░] 80%
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 6
-- Average duration: 5.5min
-- Total execution time: 0.6 hours
+- Total plans completed: 8
+- Average duration: 6.0min
+- Total execution time: 0.8 hours
 
 **By Phase:**
 
@@ -43,8 +43,8 @@ Progress: [██████████] 100%
 | 01-foundation-and-chat-pipeline | 6 | 33min | 5.5min |
 
 **Recent Trend:**
-- Last 5 plans: 01-02 (4min), 01-04 (5min), 01-03 (2min), 01-05 (14min), 01-06 (4min)
-- Trend: Stable
+- Last 5 plans: 01-05 (14min), 01-06 (4min), 02-01 (3min), 02-02 (9min)
+- Trend: Slight increase from Phase 2 lifecycle scope
 
 *Updated after each plan completion*
 | Phase 01-foundation-and-chat-pipeline P01 | 4min | 3 tasks | 9 files |
@@ -53,6 +53,8 @@ Progress: [██████████] 100%
 | Phase 01-foundation-and-chat-pipeline P03 | 2m | 3 tasks | 5 files |
 | Phase 01-foundation-and-chat-pipeline P05 | 14m | 3 tasks | 7 files |
 | Phase 01-foundation-and-chat-pipeline P06 | 4m | 3 tasks | 3 files |
+| Phase 02-knowledge-layer P01 | 3m | 3 tasks | 7 files |
+| Phase 02-knowledge-layer P02 | 9m | 3 tasks | 12 files |
 
 ## Accumulated Context
 
@@ -80,6 +82,10 @@ Recent decisions affecting current work:
 - [Phase 01-foundation-and-chat-pipeline]: Translate normalized websocket error envelopes via getErrorMessage and never render backend internal details in chat alerts.
 - [Phase 01-foundation-and-chat-pipeline]: Frontend websocket transport now targets /ws/chat and emits backend-compatible send payloads.
 - [Phase 01-foundation-and-chat-pipeline]: Protocol alignment is guarded by dedicated wsClient/chatSession regressions plus a human-approved live verification checkpoint.
+- [Phase 02-knowledge-layer]: Document metadata remains in SQLite while chunk vectors stay conversation-scoped in the knowledge store.
+- [Phase 02-knowledge-layer]: Retrieval helper filters chunks to active documents only, honoring detach state.
+- [Phase 02-knowledge-layer]: Upload lifecycle events are emitted on the shared chat websocket channel as typed server events.
+- [Phase 02-knowledge-layer]: Ready uploads append a chat-visible assistant system-style message naming the document and grounding activation.
 
 ### Pending Todos
 
@@ -94,5 +100,5 @@ None yet.
 ## Session Continuity
 
 Last session: 2026-03-02
-Stopped at: Completed 01-foundation-and-chat-pipeline-06-PLAN.md
+Stopped at: Completed 02-knowledge-layer-02-PLAN.md
 Resume file: None
