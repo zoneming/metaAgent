@@ -52,6 +52,9 @@ describe("useChatSession", () => {
     });
 
     expect(result.current.messages[0]).toMatchObject({ role: "user", content: "hello world" });
+    expect(transport.sends).toHaveLength(1);
+    expect(transport.sends[0]).toMatchObject({ content: "hello world" });
+    expect(transport.sends[0].conversationId).toMatch(/^conv-/);
 
     act(() => {
       transport.emit({ type: "ack", run_id: "run-1", conversation_id: "conv-1" });
@@ -124,6 +127,7 @@ describe("useChatSession", () => {
 
     expect(window.localStorage.getItem(`metaAgent.chat.conversation:${storageConversationId}`)).toBeNull();
     expect(transport.newConversationCount).toBe(1);
+    expect(transport.cancels).toEqual([]);
   });
 
   it("sends cancel to transport when stop is triggered for active run", async () => {
@@ -141,6 +145,21 @@ describe("useChatSession", () => {
       expect(result.current.isStreaming).toBe(false);
       expect(result.current.activeRunId).toBeNull();
       expect(transport.cancels).toEqual(["run-stop"]);
+    });
+  });
+
+  it("does not send cancel when stop is triggered without active run", async () => {
+    const transport = new MockTransport();
+    const { result } = renderHook(() => useChatSession(transport));
+
+    act(() => {
+      result.current.stop();
+    });
+
+    await waitFor(() => {
+      expect(result.current.isStreaming).toBe(false);
+      expect(result.current.activeRunId).toBeNull();
+      expect(transport.cancels).toHaveLength(0);
     });
   });
 });

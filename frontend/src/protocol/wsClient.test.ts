@@ -37,19 +37,46 @@ describe("createWsClient", () => {
     vi.unstubAllGlobals();
   });
 
-  it("connects to /ws/chat and emits backend-compatible outbound messages", () => {
+  it("connects to /ws/chat", () => {
     const client = createWsClient();
 
-    client.send("hello", "conv-1");
-    client.cancel("run-1");
-    client.newConversation();
+    client.connect();
 
     expect(MockWebSocket.instances).toHaveLength(1);
     const socket = MockWebSocket.instances[0];
     expect(socket.url).toMatch(/\/ws\/chat$/);
+  });
+
+  it("sends user content with type=send and conversation_id", () => {
+    const client = createWsClient();
+
+    client.send("hello", "conv-1");
+
+    expect(MockWebSocket.instances).toHaveLength(1);
+    const socket = MockWebSocket.instances[0];
     expect(socket.sent.map((payload) => JSON.parse(payload))).toEqual([
-      { type: "send", content: "hello", conversation_id: "conv-1" },
-      { type: "cancel", run_id: "run-1" },
+      { type: "send", content: "hello", conversation_id: "conv-1" }
+    ]);
+  });
+
+  it("sends cancel payload with run_id", () => {
+    const client = createWsClient();
+
+    client.cancel("run-1");
+
+    expect(MockWebSocket.instances).toHaveLength(1);
+    const socket = MockWebSocket.instances[0];
+    expect(socket.sent.map((payload) => JSON.parse(payload))).toEqual([{ type: "cancel", run_id: "run-1" }]);
+  });
+
+  it("sends new conversation payload", () => {
+    const client = createWsClient();
+
+    client.newConversation();
+
+    expect(MockWebSocket.instances).toHaveLength(1);
+    const socket = MockWebSocket.instances[0];
+    expect(socket.sent.map((payload) => JSON.parse(payload))).toEqual([
       { type: "new_conversation" }
     ]);
   });
