@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import os
+import re
 import unittest
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -136,6 +139,141 @@ class EndToEndChatTests(unittest.TestCase):
         self.assertEqual(error_event.get("code"), "internal_error")
         self.assertIsNotNone(error_event.get("trace_id"))
         self.assertNotIn("secret stack", error_event["message"].lower())
+
+    def test_document_only_question_stays_document_only(self) -> None:
+        scripted = ScriptedLLMTransport(
+            scripted=[
+                {"task_type": "research", "confidence": 0.9},
+                {
+                    "steps": [
+                        {
+                            "step_id": "step-1",
+                            "agent_role": "assistant",
+                            "goal": "Use document evidence",
+                            "tool_hints": [],
+                        }
+                    ]
+                },
+            ]
+        )
+        app = create_app(db_path=":memory:", llm_client=scripted)
+        web_calls: list[dict] = []
+
+        def fake_web_transport(**kwargs):
+            web_calls.append(kwargs)
+            return {"results": [{"title": "External", "url": "https://example.com", "content": "web data"}]}
+
+        with patch.dict(os.environ, {"TAVILY_API_KEY": "test-key"}, clear=False):
+            with patch("backend.knowledge.web_search.default_tavily_transport", side_effect=fake_web_transport):
+                with TestClient(app).websocket_connect("/ws/chat") as ws:
+                    initial = ws.receive_json(timeout=1.0)
+                    conversation_id = initial["conversation_id"]
+                    app.state.knowledge_ingest.ingest_pdf(
+                        conversation_id=conversation_id,
+                        filename="policy.pdf",
+                        pdf_bytes=b"The rollout happened in 2024 according to internal docs.",
+                    )
+                    reply = self._send_and_collect_assistant_text(
+                        ws,
+                        "According to the attached PDF, when did the rollout happen?",
+                    )
+
+        self.assertEqual(web_calls, [])
+        self.assertIn("(doc)", reply)
+        self.assertNotIn("(web)", reply)
+
+    def test_external_recency_query_triggers_web_search(self) -> None:
+        scripted = ScriptedLLMTransport(
+            scripted=[
+                {"task_type": "research", "confidence": 0.9},
+                {
+                    "steps": [
+                        {
+                            "step_id": "step-1",
+                            "agent_role": "assistant",
+                            "goal": "Use external evidence",
+                            "tool_hints": [],
+                        }
+                    ]
+                },
+            ]
+        )
+        web_calls: list[dict] = []
+
+        def fake_web_transport(**kwargs):
+            web_calls.append(kwargs)
+            return {
+                "results": [
+                    {
+                        "title": "Regulation Update",
+                        "url": "https://news.example/regulation",
+                        "content": "Regulation changed this week.",
+                    }
+                ]
+            }
+
+        with patch.dict(os.environ, {"TAVILY_API_KEY": "test-key"}, clear=False):
+            with patch("backend.knowledge.web_search.default_tavily_transport", side_effect=fake_web_transport):
+                app = create_app(db_path=":memory:", llm_client=scripted)
+                with TestClient(app).websocket_connect("/ws/chat") as ws:
+                    ws.receive_json(timeout=1.0)
+                    reply = self._send_and_collect_assistant_text(
+                        ws,
+                        "What are the latest AI regulation changes today?",
+                    )
+
+        self.assertGreaterEqual(len(web_calls), 1)
+        self.assertIn("(web)", reply)
+        self.assertIn("https://news.example/regulation", reply)
+
+    def test_mixed_evidence_response_has_attribution_and_citations(self) -> None:
+        scripted = ScriptedLLMTransport(
+            scripted=[
+                {"task_type": "research", "confidence": 0.9},
+                {
+                    "steps": [
+                        {
+                            "step_id": "step-1",
+                            "agent_role": "assistant",
+                            "goal": "Combine document and web evidence",
+                            "tool_hints": [],
+                        }
+                    ]
+                },
+            ]
+        )
+
+        def fake_web_transport(**_kwargs):
+            return {
+                "results": [
+                    {
+                        "title": "External timeline",
+                        "url": "https://example.com/timeline",
+                        "content": "Public sources report the launch happened in 2025.",
+                    }
+                ]
+            }
+
+        with patch.dict(os.environ, {"TAVILY_API_KEY": "test-key"}, clear=False):
+            with patch("backend.knowledge.web_search.default_tavily_transport", side_effect=fake_web_transport):
+                app = create_app(db_path=":memory:", llm_client=scripted)
+                with TestClient(app).websocket_connect("/ws/chat") as ws:
+                    initial = ws.receive_json(timeout=1.0)
+                    conversation_id = initial["conversation_id"]
+                    app.state.knowledge_ingest.ingest_pdf(
+                        conversation_id=conversation_id,
+                        filename="roadmap.pdf",
+                        pdf_bytes=b"Document notes indicate the launch happened in 2024.",
+                    )
+                    reply = self._send_and_collect_assistant_text(
+                        ws,
+                        "Using the attached PDF and latest external updates, when was launch?",
+                    )
+
+        self.assertIn("doc", reply.lower())
+        self.assertIn("web", reply.lower())
+        self.assertRegex(reply, r"\[\d+\]")
+        self.assertIn("https://example.com/timeline", reply)
 
 
 if __name__ == "__main__":
