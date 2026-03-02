@@ -31,6 +31,7 @@ def build_router(
     async def chat_socket(websocket: WebSocket) -> None:
         await websocket.accept()
         current_conversation_id = repository.create_conversation()
+        await session_manager.register_socket(current_conversation_id, websocket)
 
         async def emit(event, persist: bool = True) -> None:
             payload = serialize_server_event(event)
@@ -79,7 +80,13 @@ def build_router(
                 payload = await websocket.receive_json()
                 message: ClientMessage = parse_client_message(payload)
                 if message.type == "new_conversation":
+                    previous_conversation_id = current_conversation_id
                     current_conversation_id = repository.create_conversation()
+                    await session_manager.move_socket(
+                        websocket,
+                        previous_conversation_id,
+                        current_conversation_id,
+                    )
                     await emit(ConversationEvent(conversation_id=current_conversation_id))
                     continue
 
@@ -128,5 +135,7 @@ def build_router(
                     trace_id=normalized.trace_id,
                 )
             )
+        finally:
+            await session_manager.remove_socket(websocket)
 
     return router

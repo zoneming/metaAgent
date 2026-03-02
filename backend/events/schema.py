@@ -84,6 +84,22 @@ class ErrorEvent(BaseEnvelope):
     trace_id: str | None = None
 
 
+class UploadStatusEvent(BaseEnvelope):
+    type: Literal["upload_status"] = "upload_status"
+    conversation_id: str
+    document_id: str
+    filename: str
+    status: Literal["uploading", "processing", "ready", "failed"]
+    message: str | None = None
+
+
+class DocumentDetachedEvent(BaseEnvelope):
+    type: Literal["document_detached"] = "document_detached"
+    conversation_id: str
+    document_id: str
+    filename: str
+
+
 ServerEvent = Union[
     AckEvent,
     ConversationEvent,
@@ -93,6 +109,8 @@ ServerEvent = Union[
     DoneEvent,
     CancelledEvent,
     ErrorEvent,
+    UploadStatusEvent,
+    DocumentDetachedEvent,
 ]
 SERVER_EVENT_ADAPTER = TypeAdapter(ServerEvent)
 

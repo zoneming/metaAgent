@@ -2,10 +2,13 @@ from __future__ import annotations
 
 from fastapi import FastAPI
 
+from backend.api.uploads import build_router as build_uploads_router
 from backend.api.ws_chat import build_router
 from backend.chat.repository import ChatRepository
 from backend.chat.service import ChatService
 from backend.chat.session_manager import SessionManager
+from backend.knowledge.ingest import KnowledgeIngestService
+from backend.knowledge.store import InMemoryKnowledgeStore
 from backend.llm.client import LLMClient, RetryingLLMClient, StaticPipelineLLMClient
 from backend.llm.model_policy import PipelineStageModelPolicy
 from backend.pipeline.classifier import TaskClassifier
@@ -24,6 +27,11 @@ def create_app(db_path: str = ":memory:", llm_client: LLMClient | None = None) -
     app.state.db_path = db_path
     app.state.session_manager = SessionManager()
     app.state.repository = ChatRepository(db_path=db_path)
+    app.state.knowledge_store = InMemoryKnowledgeStore()
+    app.state.knowledge_ingest = KnowledgeIngestService(
+        repository=app.state.repository,
+        store=app.state.knowledge_store,
+    )
 
     effective_llm = llm_client or RetryingLLMClient(transport=StaticPipelineLLMClient())
     model_policy = PipelineStageModelPolicy(
@@ -53,6 +61,13 @@ def create_app(db_path: str = ":memory:", llm_client: LLMClient | None = None) -
             app.state.session_manager,
             app.state.repository,
             app.state.chat_service,
+        )
+    )
+    app.include_router(
+        build_uploads_router(
+            app.state.session_manager,
+            app.state.repository,
+            app.state.knowledge_ingest,
         )
     )
     return app
