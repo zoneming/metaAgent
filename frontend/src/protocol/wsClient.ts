@@ -19,16 +19,16 @@ export interface ChatTransport {
 }
 
 type OutboundMessage =
-  | { type: "user_message"; content: string; conversation_id?: string }
+  | { type: "send"; content: string; conversation_id?: string }
   | { type: "cancel"; run_id: string }
   | { type: "new_conversation" };
 
 function getDefaultWsUrl(): string {
   if (typeof window === "undefined") {
-    return "ws://localhost:8000/ws";
+    return "ws://localhost:8000/ws/chat";
   }
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-  return `${protocol}//${window.location.host}/ws`;
+  return `${protocol}//${window.location.host}/ws/chat`;
 }
 
 function isServerEvent(value: unknown): value is ServerEvent {
@@ -120,7 +120,7 @@ export function createWsClient(): ChatTransport {
       };
     },
     send(content, conversationId) {
-      sendOrQueue({ type: "user_message", content, conversation_id: conversationId });
+      sendOrQueue({ type: "send", content, conversation_id: conversationId });
     },
     cancel(runId) {
       sendOrQueue({ type: "cancel", run_id: runId });
