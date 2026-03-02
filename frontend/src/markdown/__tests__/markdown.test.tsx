@@ -68,6 +68,21 @@ const value = 1;
     expect(screen.getByText("colA")).toBeTruthy();
   });
 
+  it("renders sources links as clickable anchors and keeps inline markers visible", () => {
+    render(
+      <MessageMarkdown
+        content={`Grounded claim [1].
+
+Sources:
+[1] (web) [Example](https://example.com/source)`}
+      />
+    );
+
+    expect(screen.getByText("Grounded claim [1].")).toBeTruthy();
+    const sourceLink = screen.getByRole("link", { name: "Example" });
+    expect(sourceLink.getAttribute("href")).toBe("https://example.com/source");
+  });
+
   it("copies assistant message content with success feedback", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", { clipboard: { writeText } });
