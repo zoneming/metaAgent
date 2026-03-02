@@ -4,6 +4,7 @@ import { useChatSession } from "./useChatSession";
 import { createWsClient, type ChatTransport } from "../protocol/wsClient";
 import { Composer } from "./components/Composer";
 import { MessageBubble } from "./components/MessageBubble";
+import { UploadStatus } from "./components/UploadStatus";
 import { getErrorMessage } from "./errorMessages";
 
 type ChatAppProps = {
@@ -65,6 +66,15 @@ export function ChatApp({ transport }: ChatAppProps): React.JSX.Element {
           <MessageBubble key={message.id} message={message} />
         ))}
       </section>
+      <UploadStatus
+        uploads={session.uploads}
+        onDetach={(documentId) => {
+          void session.detachDocument(documentId);
+        }}
+        onRetry={() => {
+          setErrorMessage(null);
+        }}
+      />
       <Composer
         value={draft}
         onChange={setDraft}
@@ -75,6 +85,10 @@ export function ChatApp({ transport }: ChatAppProps): React.JSX.Element {
           setErrorMessage(null);
           session.send(draft);
           setDraft("");
+        }}
+        onAttach={(file) => {
+          setErrorMessage(null);
+          void session.attachFile(file);
         }}
       />
     </main>

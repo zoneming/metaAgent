@@ -9,14 +9,33 @@ export type ChatMessage = {
   runId?: string;
 };
 
+export type DocumentUploadEntry = {
+  documentId: string;
+  filename: string;
+  status: "uploading" | "processing" | "ready" | "failed" | "detached";
+  message?: string;
+  active: boolean;
+};
+
+type UploadApi = {
+  uploadPdf: (
+    conversationId: string,
+    file: File
+  ) => Promise<{ conversation_id: string; document_id: string; filename: string; status: string }>;
+  detachDocument: (conversationId: string, documentId: string) => Promise<{ detached: boolean }>;
+};
+
 export type ChatSessionState = {
   conversationId: string | null;
   messages: ChatMessage[];
+  uploads: DocumentUploadEntry[];
   isStreaming: boolean;
   activeRunId: string | null;
   send: (text: string) => void;
   stop: () => void;
   newConversation: () => void;
+  attachFile: (file: File) => Promise<void>;
+  detachDocument: (documentId: string) => Promise<void>;
 };
 
 type PersistedConversation = {
@@ -26,6 +45,7 @@ type PersistedConversation = {
 type SessionStore = {
   conversationId: string | null;
   messages: ChatMessage[];
+  uploadsById: Record<string, DocumentUploadEntry>;
   isStreaming: boolean;
   activeRunId: string | null;
 };
@@ -97,19 +117,77 @@ function loadConversation(conversationId: string): PersistedConversation | null 
 function hydrateInitialState(): SessionStore {
   const conversationId = safeStorageGet(ACTIVE_CONVERSATION_STORAGE_KEY);
   if (!conversationId) {
-    return { conversationId: null, messages: [], isStreaming: false, activeRunId: null };
+    return {
+      conversationId: null,
+      messages: [],
+      uploadsById: {},
+      isStreaming: false,
+      activeRunId: null
+    };
   }
   const persisted = loadConversation(conversationId);
   return {
     conversationId,
     messages: persisted?.messages ?? [],
+    uploadsById: {},
     isStreaming: false,
     activeRunId: null
   };
 }
 
-export function useChatSession(transportOverride?: ChatTransport): ChatSessionState {
+const defaultUploadApi: UploadApi = {
+  async uploadPdf(conversationId, file) {
+    const formData = new FormData();
+    formData.append("conversation_id", conversationId);
+    formData.append("file", file);
+
+    const response = await fetch("/api/uploads", {
+      method: "POST",
+      body: formData
+    });
+
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => ({}))) as { detail?: string };
+      throw new Error(payload.detail ?? "Upload failed. Please try again.");
+    }
+
+    return (await response.json()) as {
+      conversation_id: string;
+      document_id: string;
+      filename: string;
+      status: string;
+    };
+  },
+
+  async detachDocument(conversationId, documentId) {
+    const response = await fetch(`/api/uploads/${documentId}/detach`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ conversation_id: conversationId })
+    });
+
+    if (!response.ok) {
+      return { detached: false };
+    }
+
+    return (await response.json()) as { detached: boolean };
+  }
+};
+
+function ensureReadyMessage(messages: ChatMessage[], filename: string, documentId: string): ChatMessage[] {
+  const marker = `Document "${filename}" is ready for Q&A. Grounding is active.`;
+  if (messages.some((message) => message.content === marker)) {
+    return messages;
+  }
+  return [...messages, { id: createId("msg"), role: "assistant", content: marker, runId: documentId }];
+}
+
+export function useChatSession(
+  transportOverride?: ChatTransport,
+  uploadApiOverride?: UploadApi
+): ChatSessionState {
   const transport = useMemo(() => transportOverride ?? createWsClient(), [transportOverride]);
+  const uploadApi = useMemo(() => uploadApiOverride ?? defaultUploadApi, [uploadApiOverride]);
   const [state, setState] = useState<SessionStore>(() => hydrateInitialState());
 
   useEffect(() => {
@@ -121,7 +199,51 @@ export function useChatSession(transportOverride?: ChatTransport): ChatSessionSt
           return {
             ...previous,
             conversationId: event.conversation_id,
-            messages: persisted?.messages ?? previous.messages
+            messages: persisted?.messages ?? previous.messages,
+            uploadsById: previous.conversationId === event.conversation_id ? previous.uploadsById : {}
+          };
+        }
+
+        if (event.type === "upload_status") {
+          const existing = previous.uploadsById[event.document_id];
+          const nextStatus = event.status;
+          const nextUploads = {
+            ...previous.uploadsById,
+            [event.document_id]: {
+              documentId: event.document_id,
+              filename: event.filename,
+              status: nextStatus,
+              message: event.message ?? undefined,
+              active: nextStatus === "ready" || nextStatus === "processing" || nextStatus === "uploading"
+            }
+          };
+
+          return {
+            ...previous,
+            conversationId: event.conversation_id,
+            uploadsById: nextUploads,
+            messages:
+              nextStatus === "ready" && existing?.status !== "ready"
+                ? ensureReadyMessage(previous.messages, event.filename, event.document_id)
+                : previous.messages
+          };
+        }
+
+        if (event.type === "document_detached") {
+          const existing = previous.uploadsById[event.document_id];
+          if (!existing) {
+            return previous;
+          }
+          return {
+            ...previous,
+            uploadsById: {
+              ...previous.uploadsById,
+              [event.document_id]: {
+                ...existing,
+                status: "detached",
+                active: false
+              }
+            }
           };
         }
 
@@ -243,19 +365,107 @@ export function useChatSession(transportOverride?: ChatTransport): ChatSessionSt
       return {
         conversationId: nextConversationId,
         messages: [],
+        uploadsById: {},
         isStreaming: false,
         activeRunId: null
       };
     });
   }, [transport]);
 
+  const attachFile = useCallback(
+    async (file: File) => {
+      const conversationId = state.conversationId ?? createId("conv");
+      setState((previous) => ({
+        ...previous,
+        conversationId
+      }));
+
+      try {
+        const result = await uploadApi.uploadPdf(conversationId, file);
+        setState((previous) => {
+          const existing = previous.uploadsById[result.document_id];
+          const uploadsById = {
+            ...previous.uploadsById,
+            [result.document_id]: {
+              documentId: result.document_id,
+              filename: result.filename,
+              status: "ready",
+              active: true
+            }
+          };
+          return {
+            ...previous,
+            conversationId: result.conversation_id,
+            uploadsById,
+            messages:
+              existing?.status === "ready"
+                ? previous.messages
+                : ensureReadyMessage(previous.messages, result.filename, result.document_id)
+          };
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Upload failed. Please try again.";
+        const documentId = createId("doc");
+        setState((previous) => ({
+          ...previous,
+          uploadsById: {
+            ...previous.uploadsById,
+            [documentId]: {
+              documentId,
+              filename: file.name,
+              status: "failed",
+              message,
+              active: false
+            }
+          }
+        }));
+      }
+    },
+    [state.conversationId, uploadApi]
+  );
+
+  const detachDocument = useCallback(
+    async (documentId: string) => {
+      if (!state.conversationId) {
+        return;
+      }
+
+      const result = await uploadApi.detachDocument(state.conversationId, documentId);
+      if (!result.detached) {
+        return;
+      }
+
+      setState((previous) => {
+        const existing = previous.uploadsById[documentId];
+        if (!existing) {
+          return previous;
+        }
+        return {
+          ...previous,
+          uploadsById: {
+            ...previous.uploadsById,
+            [documentId]: {
+              ...existing,
+              status: "detached",
+              active: false
+            }
+          }
+        };
+      });
+    },
+    [state.conversationId, uploadApi]
+  );
+
   return {
     conversationId: state.conversationId,
     messages: state.messages,
+    uploads: Object.values(state.uploadsById),
     isStreaming: state.isStreaming,
     activeRunId: state.activeRunId,
     send,
     stop,
-    newConversation
+    newConversation,
+    attachFile,
+    detachDocument
   };
 }

@@ -6,6 +6,22 @@ export type ServerEvent =
   | { type: "token"; run_id: string; conversation_id: string; token: string; v?: string }
   | { type: "done"; run_id: string; conversation_id: string; v?: string }
   | { type: "cancelled"; run_id: string; conversation_id?: string; v?: string }
+  | {
+      type: "upload_status";
+      conversation_id: string;
+      document_id: string;
+      filename: string;
+      status: "uploading" | "processing" | "ready" | "failed";
+      message?: string | null;
+      v?: string;
+    }
+  | {
+      type: "document_detached";
+      conversation_id: string;
+      document_id: string;
+      filename: string;
+      v?: string;
+    }
   | { type: "error"; message: string; run_id?: string | null; conversation_id?: string | null; v?: string };
 
 export type EventHandler = (event: ServerEvent) => void;
