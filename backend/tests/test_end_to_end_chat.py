@@ -70,9 +70,11 @@ class EndToEndChatTests(unittest.TestCase):
             self.assertIn("alpha context", second_reply.lower())
 
     def test_transient_errors_retry_then_succeed(self) -> None:
+        delays: list[float] = []
         scripted = ScriptedLLMTransport(
             scripted=[
                 TransientLLMError("timeout"),
+                TransientLLMError("temporary overload"),
                 {"task_type": "general", "confidence": 0.8},
                 {
                     "steps": [
@@ -88,9 +90,10 @@ class EndToEndChatTests(unittest.TestCase):
         )
         llm_client = RetryingLLMClient(
             transport=scripted,
-            max_attempts=3,
-            base_delay_seconds=0.0,
-            sleep=lambda _: None,
+            max_attempts=4,
+            base_delay_seconds=0.1,
+            max_delay_seconds=1.0,
+            sleep=lambda delay: delays.append(delay),
             jitter_factor=0.0,
         )
         app = create_app(db_path=":memory:", llm_client=llm_client)
@@ -100,7 +103,8 @@ class EndToEndChatTests(unittest.TestCase):
             reply = self._send_and_collect_assistant_text(ws, "retry this")
 
         self.assertTrue(reply)
-        self.assertEqual(scripted.calls, 3)
+        self.assertEqual(scripted.calls, 4)
+        self.assertEqual(delays, [0.1, 0.2])
 
     def test_rate_limit_errors_are_normalized_with_retry_after(self) -> None:
         scripted = ScriptedLLMTransport(scripted=[RateLimitLLMError("provider 429", retry_after_sec=12)])
