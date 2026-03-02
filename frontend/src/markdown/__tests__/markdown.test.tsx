@@ -90,6 +90,27 @@ const value = 1;
     });
   });
 
+  it("shows copy failure feedback when clipboard write fails", async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error("denied"));
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+
+    render(
+      <MessageBubble
+        message={{
+          id: "assistant-2",
+          role: "assistant",
+          content: "assistant output"
+        }}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Copy response" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Copy failed" })).toBeTruthy();
+    });
+  });
+
   it("keeps stop and new-conversation controls wired to session actions", async () => {
     const transport = new MockTransport();
     render(<ChatApp transport={transport} />);

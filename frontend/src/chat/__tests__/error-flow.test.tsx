@@ -64,4 +64,25 @@ describe("chat error mapping flow", () => {
     expect(alert.textContent).not.toContain("stack trace");
     expect(alert.textContent).not.toContain("traceback line 1");
   });
+
+  it("renders generic fallback for unknown error code without raw backend message", () => {
+    const transport = new MockTransport();
+    render(<ChatApp transport={transport} />);
+
+    act(() => {
+      transport.emit({
+        type: "error",
+        message: "database exploded at db.py:31",
+        run_id: "run-2",
+        conversation_id: "conv-2",
+        code: "totally_unknown",
+        details: { trace_id: "trace-2" }
+      } as ServerEvent);
+    });
+
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toBe("Something went wrong. Please try again.");
+    expect(alert.textContent).not.toContain("database exploded");
+    expect(alert.textContent).not.toContain("trace-2");
+  });
 });
