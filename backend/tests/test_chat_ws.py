@@ -1,4 +1,6 @@
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from fastapi.testclient import TestClient
 
@@ -89,6 +91,41 @@ class ChatWebSocketTests(unittest.TestCase):
             ack_event = ws.receive_json(timeout=1.0)
             self.assertEqual(ack_event["type"], "ack")
             self.assertEqual(ack_event["conversation_id"], second_conversation_id)
+
+    def test_persists_messages_and_events(self) -> None:
+        with TemporaryDirectory() as temp_dir:
+            db_path = str(Path(temp_dir) / "chat.db")
+            app = create_app(db_path=db_path)
+
+            with TestClient(app).websocket_connect("/ws/chat") as ws:
+                initial = ws.receive_json(timeout=1.0)
+                conversation_id = initial["conversation_id"]
+
+                ws.send_json({"type": "send", "content": "hello persistence"})
+                ack_event = ws.receive_json(timeout=1.0)
+
+                while True:
+                    event = ws.receive_json(timeout=1.0)
+                    if event["type"] == "done":
+                        break
+
+            restarted_app = create_app(db_path=db_path)
+            messages = restarted_app.state.repository.list_messages(conversation_id)
+            events = restarted_app.state.repository.list_events(conversation_id)
+
+            self.assertGreaterEqual(len(messages), 2)
+            self.assertEqual(messages[0]["role"], "user")
+            self.assertEqual(messages[0]["content"], "hello persistence")
+            self.assertEqual(messages[1]["role"], "assistant")
+            self.assertTrue(messages[1]["content"])
+
+            event_types = [entry["event_type"] for entry in events]
+            self.assertIn("ack", event_types)
+            self.assertIn("step_started", event_types)
+            self.assertIn("token", event_types)
+            self.assertIn("step_completed", event_types)
+            self.assertIn("done", event_types)
+            self.assertTrue(any(entry["run_id"] == ack_event["run_id"] for entry in events))
 
 
 if __name__ == "__main__":
