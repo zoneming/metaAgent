@@ -6,7 +6,7 @@ from backend.api.ws_chat import build_router
 from backend.chat.repository import ChatRepository
 from backend.chat.service import ChatService
 from backend.chat.session_manager import SessionManager
-from backend.llm.client import StaticPipelineLLMClient
+from backend.llm.client import LLMClient, RetryingLLMClient, StaticPipelineLLMClient
 from backend.llm.model_policy import PipelineStageModelPolicy
 from backend.pipeline.classifier import TaskClassifier
 from backend.pipeline.executor import PipelineExecutor
@@ -19,20 +19,20 @@ def _assistant_agent(**kwargs):
     return {"response": f"Echo: {kwargs['user_request']}"}
 
 
-def create_app(db_path: str = ":memory:") -> FastAPI:
+def create_app(db_path: str = ":memory:", llm_client: LLMClient | None = None) -> FastAPI:
     app = FastAPI()
     app.state.db_path = db_path
     app.state.session_manager = SessionManager()
     app.state.repository = ChatRepository(db_path=db_path)
 
-    llm_client = StaticPipelineLLMClient()
+    effective_llm = llm_client or RetryingLLMClient(transport=StaticPipelineLLMClient())
     model_policy = PipelineStageModelPolicy(
         classifier_model="classifier-model",
         planner_model="planner-model",
         executor_model="executor-model",
     )
-    classifier = TaskClassifier(llm_client=llm_client, model_policy=model_policy)
-    planner = TaskPlanner(llm_client=llm_client, model_policy=model_policy)
+    classifier = TaskClassifier(llm_client=effective_llm, model_policy=model_policy)
+    planner = TaskPlanner(llm_client=effective_llm, model_policy=model_policy)
     executor = PipelineExecutor(
         registry={"assistant": _assistant_agent},
         tool_router=ToolRouter(tool_handlers={}, permissions={}),

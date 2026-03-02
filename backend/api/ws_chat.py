@@ -8,6 +8,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from backend.chat.repository import ChatRepository
 from backend.chat.service import ChatService
 from backend.chat.session_manager import SessionManager
+from backend.errors.mapper import map_exception
 from backend.events.schema import (
     AckEvent,
     CancelledEvent,
@@ -59,11 +60,15 @@ def build_router(
             except asyncio.CancelledError:
                 return
             except Exception as exc:  # noqa: BLE001
+                normalized = map_exception(exc)
                 await emit(
                     ErrorEvent(
                         run_id=run_id,
                         conversation_id=conversation_id,
-                        message=str(exc),
+                        message=normalized.message,
+                        code=normalized.code,
+                        retry_after_sec=normalized.retry_after_sec,
+                        trace_id=normalized.trace_id,
                     )
                 )
             finally:
@@ -112,11 +117,15 @@ def build_router(
         except WebSocketDisconnect:
             return
         except Exception as exc:  # noqa: BLE001
+            normalized = map_exception(exc)
             await emit(
                 ErrorEvent(
                     run_id=None,
                     conversation_id=current_conversation_id,
-                    message=str(exc),
+                    message=normalized.message,
+                    code=normalized.code,
+                    retry_after_sec=normalized.retry_after_sec,
+                    trace_id=normalized.trace_id,
                 )
             )
 

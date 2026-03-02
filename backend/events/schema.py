@@ -79,6 +79,9 @@ class ErrorEvent(BaseEnvelope):
     run_id: str | None = None
     conversation_id: str | None = None
     message: str
+    code: str | None = None
+    retry_after_sec: int | None = None
+    trace_id: str | None = None
 
 
 ServerEvent = Union[
