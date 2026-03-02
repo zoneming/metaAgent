@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from backend.chat.repository import ChatRepository
 from backend.chat.session_manager import SessionManager
 from backend.events.schema import (
     AckEvent,
@@ -27,19 +28,30 @@ def default_token_generator(content: str) -> Iterable[str]:
         yield token
 
 
-def build_router(session_manager: SessionManager) -> APIRouter:
+def build_router(session_manager: SessionManager, repository: ChatRepository) -> APIRouter:
     router = APIRouter()
 
     @router.websocket("/ws/chat")
     async def chat_socket(websocket: WebSocket) -> None:
         await websocket.accept()
-        current_conversation_id = uuid4().hex
-        await websocket.send_json(
-            serialize_server_event(ConversationEvent(conversation_id=current_conversation_id))
-        )
+        current_conversation_id = repository.create_conversation()
 
-        async def emit(event) -> None:
-            await websocket.send_json(serialize_server_event(event))
+        async def emit(event, persist: bool = True) -> None:
+            payload = serialize_server_event(event)
+            await websocket.send_json(payload)
+            if not persist:
+                return
+            conversation_id = payload.get("conversation_id")
+            if not conversation_id:
+                return
+            repository.append_event(
+                conversation_id=str(conversation_id),
+                run_id=payload.get("run_id"),
+                event_type=str(payload["type"]),
+                payload=payload,
+            )
+
+        await emit(ConversationEvent(conversation_id=current_conversation_id))
 
         async def run_stream(run_id: str, conversation_id: str, content: str) -> None:
             assistant_tokens: list[str] = []
@@ -63,6 +75,12 @@ def build_router(session_manager: SessionManager) -> APIRouter:
                     )
                 )
                 await emit(DoneEvent(run_id=run_id, conversation_id=conversation_id))
+                repository.append_message(
+                    conversation_id=conversation_id,
+                    role="assistant",
+                    content=" ".join(assistant_tokens),
+                    run_id=run_id,
+                )
             except asyncio.CancelledError:
                 return
             finally:
@@ -73,7 +91,7 @@ def build_router(session_manager: SessionManager) -> APIRouter:
                 payload = await websocket.receive_json()
                 message: ClientMessage = parse_client_message(payload)
                 if message.type == "new_conversation":
-                    current_conversation_id = uuid4().hex
+                    current_conversation_id = repository.create_conversation()
                     await emit(ConversationEvent(conversation_id=current_conversation_id))
                     continue
 
@@ -90,7 +108,14 @@ def build_router(session_manager: SessionManager) -> APIRouter:
 
                 if message.type == "send":
                     conversation_id = message.conversation_id or current_conversation_id
+                    repository.create_conversation(conversation_id)
                     run_id = uuid4().hex
+                    repository.append_message(
+                        conversation_id=conversation_id,
+                        role="user",
+                        content=message.content,
+                        run_id=run_id,
+                    )
                     await emit(AckEvent(run_id=run_id, conversation_id=conversation_id))
                     stream_task = asyncio.create_task(
                         run_stream(
@@ -104,13 +129,11 @@ def build_router(session_manager: SessionManager) -> APIRouter:
         except WebSocketDisconnect:
             return
         except Exception as exc:
-            await websocket.send_json(
-                serialize_server_event(
-                    ErrorEvent(
-                        run_id=None,
-                        conversation_id=current_conversation_id,
-                        message=str(exc),
-                    )
+            await emit(
+                ErrorEvent(
+                    run_id=None,
+                    conversation_id=current_conversation_id,
+                    message=str(exc),
                 )
             )
 

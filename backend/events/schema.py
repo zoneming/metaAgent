@@ -1,0 +1,106 @@
+from __future__ import annotations
+
+from typing import Literal, Union
+
+from pydantic import BaseModel, Field, TypeAdapter
+
+PROTOCOL_VERSION = "1.0"
+
+
+class BaseEnvelope(BaseModel):
+    v: str = PROTOCOL_VERSION
+
+
+class SendMessage(BaseEnvelope):
+    type: Literal["send"]
+    content: str = Field(min_length=1)
+    conversation_id: str | None = None
+
+
+class CancelMessage(BaseEnvelope):
+    type: Literal["cancel"]
+    run_id: str
+
+
+class NewConversationMessage(BaseEnvelope):
+    type: Literal["new_conversation"]
+
+
+ClientMessage = Union[SendMessage, CancelMessage, NewConversationMessage]
+CLIENT_MESSAGE_ADAPTER = TypeAdapter(ClientMessage)
+
+
+class AckEvent(BaseEnvelope):
+    type: Literal["ack"] = "ack"
+    run_id: str
+    conversation_id: str
+
+
+class ConversationEvent(BaseEnvelope):
+    type: Literal["conversation"] = "conversation"
+    conversation_id: str
+
+
+class StepStartedEvent(BaseEnvelope):
+    type: Literal["step_started"] = "step_started"
+    run_id: str
+    conversation_id: str
+    step: str
+
+
+class TokenEvent(BaseEnvelope):
+    type: Literal["token"] = "token"
+    run_id: str
+    conversation_id: str
+    token: str
+
+
+class StepCompletedEvent(BaseEnvelope):
+    type: Literal["step_completed"] = "step_completed"
+    run_id: str
+    conversation_id: str
+    step: str
+
+
+class DoneEvent(BaseEnvelope):
+    type: Literal["done"] = "done"
+    run_id: str
+    conversation_id: str
+
+
+class CancelledEvent(BaseEnvelope):
+    type: Literal["cancelled"] = "cancelled"
+    run_id: str
+    conversation_id: str | None = None
+
+
+class ErrorEvent(BaseEnvelope):
+    type: Literal["error"] = "error"
+    run_id: str | None = None
+    conversation_id: str | None = None
+    message: str
+
+
+ServerEvent = Union[
+    AckEvent,
+    ConversationEvent,
+    StepStartedEvent,
+    TokenEvent,
+    StepCompletedEvent,
+    DoneEvent,
+    CancelledEvent,
+    ErrorEvent,
+]
+SERVER_EVENT_ADAPTER = TypeAdapter(ServerEvent)
+
+
+def parse_client_message(payload: dict) -> ClientMessage:
+    return CLIENT_MESSAGE_ADAPTER.validate_python(payload)
+
+
+def parse_server_event(payload: dict) -> ServerEvent:
+    return SERVER_EVENT_ADAPTER.validate_python(payload)
+
+
+def serialize_server_event(event: ServerEvent) -> dict:
+    return SERVER_EVENT_ADAPTER.dump_python(event)
