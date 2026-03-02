@@ -189,6 +189,94 @@ def test_executor_dispatch_order_and_model_policy_selection():
     assert all(model == "executor-model" for _, model in calls)
 
 
+def test_planner_auto_adds_web_search_for_recency_intent():
+    policy = PipelineStageModelPolicy(
+        classifier_model="classify-model",
+        planner_model="planner-model",
+        executor_model="executor-model",
+    )
+    llm_client = FakeLLMClient(
+        responses=[
+            {
+                "steps": [
+                    {
+                        "step_id": "step-1",
+                        "agent_role": "assistant",
+                        "goal": "Answer the request",
+                        "tool_hints": [],
+                    }
+                ]
+            }
+        ]
+    )
+    planner = TaskPlanner(llm_client=llm_client, model_policy=policy)
+    classification = TaskClassification(task_type=TaskType.RESEARCH, confidence=0.9)
+
+    plan = planner.plan("What are the latest AI policy changes this week?", classification)
+
+    assert "web.search" in plan.steps[0].tool_hints
+
+
+def test_planner_avoids_web_search_for_document_only_queries():
+    policy = PipelineStageModelPolicy(
+        classifier_model="classify-model",
+        planner_model="planner-model",
+        executor_model="executor-model",
+    )
+    llm_client = FakeLLMClient(
+        responses=[
+            {
+                "steps": [
+                    {
+                        "step_id": "step-1",
+                        "agent_role": "assistant",
+                        "goal": "Use uploaded file",
+                        "tool_hints": ["web.search"],
+                    }
+                ]
+            }
+        ]
+    )
+    planner = TaskPlanner(llm_client=llm_client, model_policy=policy)
+    classification = TaskClassification(task_type=TaskType.RESEARCH, confidence=0.9)
+
+    plan = planner.plan("According to the attached PDF, summarize section two.", classification)
+
+    assert "web.search" not in plan.steps[0].tool_hints
+
+
+def test_executor_emits_conflict_text_when_doc_and_web_evidence_disagree():
+    def hybrid_agent(**_kwargs):
+        return {
+            "doc_evidence": [{"text": "The launch happened in 2024."}],
+            "web_evidence": [{"text": "The launch happened in 2025."}],
+        }
+
+    executor = PipelineExecutor(
+        registry={"assistant": hybrid_agent},
+        tool_router=ToolRouter(tool_handlers={}, permissions={}),
+    )
+    plan = ExecutionPlan(
+        steps=[
+            PlanStep(
+                step_id="step-1",
+                agent_role="assistant",
+                goal="Answer",
+                tool_hints=[],
+            )
+        ]
+    )
+
+    result = executor.execute(user_request="When did the launch happen?", plan=plan)
+
+    assert result.success is True
+    output = result.step_results[0].output or {}
+    response = output.get("assistant_response", "")
+    assert "conflict" in response.lower()
+    assert "doc" in response.lower()
+    assert "web" in response.lower()
+
+
 def test_tavily_adapter_normalizes_results_and_bounds_count():
     adapter = TavilyWebSearchAdapter(api_key="test-key")
 
