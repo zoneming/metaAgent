@@ -31,7 +31,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. User can copy any response to clipboard and stop a response mid-generation
   4. System classifies the task, generates a multi-step plan, and executes it through the correct agent using the appropriate LLM model -- all gated through permission-aware tool routing
   5. When something fails, user sees a human-readable error message (not a stack trace), transient LLM errors auto-retry, and rate limits are communicated clearly
-**Plans**: 5 plans
+**Plans**: 6 plans
 
 Plans:
 - [x] 01-01: Backend infrastructure (FastAPI, WebSocket, event bus, LLM abstraction via LiteLLM, SQLite)
@@ -39,6 +39,7 @@ Plans:
 - [x] 01-03: Chat UI (React frontend with streaming, markdown, history, copy, stop, new conversation, error display)
 - [x] 01-04: Integration and error handling (end-to-end pipeline wiring, retry logic, rate limit handling, error formatting)
 - [x] 01-05: Frontend markdown and error UX polish
+- [x] 01-06: Frontend/backend websocket contract alignment and live integration verification
 
 ### Phase 2: Knowledge Layer
 **Goal**: User can upload documents and search the web to get cited, grounded research answers
@@ -120,7 +121,7 @@ Note: Phase 5 (Sandbox and Output) can begin after Phase 2 if parallelizing with
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Foundation and Chat Pipeline | 5/5 | Complete | 2026-03-02 |
+| 1. Foundation and Chat Pipeline | 6/6 | Complete | 2026-03-02 |
 | 2. Knowledge Layer | 0/3 | Not started | - |
 | 3. Transparency and Evaluation | 0/2 | Not started | - |
 | 4. Self-Evolution Engine | 0/2 | Not started | - |

@@ -2,13 +2,13 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: in_progress
-last_updated: "2026-03-02T03:34:51.042Z"
+status: unknown
+last_updated: "2026-03-02T05:41:50.682Z"
 progress:
   total_phases: 1
   completed_phases: 1
-  total_plans: 5
-  completed_plans: 5
+  total_plans: 6
+  completed_plans: 6
 ---
 
 # Project State
@@ -23,27 +23,27 @@ See: .planning/PROJECT.md (updated 2026-03-01)
 ## Current Position
 
 Phase: 1 of 6 (Foundation and Chat Pipeline)
-Plan: 5 of 5 in current phase
+Plan: 6 of 6 in current phase
 Status: Completed (Phase 1)
-Last activity: 2026-03-02 -- Completed 01-05 plan execution (frontend markdown and error UX polish)
+Last activity: 2026-03-02 -- Completed 01-06 plan execution (websocket contract alignment and live verification)
 
 Progress: [██████████] 100%
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 5
-- Average duration: 5.8min
-- Total execution time: 0.5 hours
+- Total plans completed: 6
+- Average duration: 5.5min
+- Total execution time: 0.6 hours
 
 **By Phase:**
 
 | Phase | Plans | Total | Avg/Plan |
 |-------|-------|-------|----------|
-| 01-foundation-and-chat-pipeline | 5 | 29min | 5.8min |
+| 01-foundation-and-chat-pipeline | 6 | 33min | 5.5min |
 
 **Recent Trend:**
-- Last 5 plans: 01-01 (4min), 01-02 (4min), 01-04 (5min), 01-03 (2min), 01-05 (14min)
+- Last 5 plans: 01-02 (4min), 01-04 (5min), 01-03 (2min), 01-05 (14min), 01-06 (4min)
 - Trend: Stable
 
 *Updated after each plan completion*
@@ -52,6 +52,7 @@ Progress: [██████████] 100%
 | Phase 01-foundation-and-chat-pipeline P04 | 5m | 3 tasks | 10 files |
 | Phase 01-foundation-and-chat-pipeline P03 | 2m | 3 tasks | 5 files |
 | Phase 01-foundation-and-chat-pipeline P05 | 14m | 3 tasks | 7 files |
+| Phase 01-foundation-and-chat-pipeline P06 | 4m | 3 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -77,6 +78,8 @@ Recent decisions affecting current work:
 - [Phase 01-foundation-and-chat-pipeline]: Queue websocket outbound messages while disconnected and reconnect with bounded exponential backoff.
 - [Phase 01-foundation-and-chat-pipeline]: Keep assistant markdown rendering centralized in MessageMarkdown and copy interaction in MessageBubble for testability.
 - [Phase 01-foundation-and-chat-pipeline]: Translate normalized websocket error envelopes via getErrorMessage and never render backend internal details in chat alerts.
+- [Phase 01-foundation-and-chat-pipeline]: Frontend websocket transport now targets /ws/chat and emits backend-compatible send payloads.
+- [Phase 01-foundation-and-chat-pipeline]: Protocol alignment is guarded by dedicated wsClient/chatSession regressions plus a human-approved live verification checkpoint.
 
 ### Pending Todos
 
@@ -91,5 +94,5 @@ None yet.
 ## Session Continuity
 
 Last session: 2026-03-02
-Stopped at: Completed 01-foundation-and-chat-pipeline-05-PLAN.md
+Stopped at: Completed 01-foundation-and-chat-pipeline-06-PLAN.md
 Resume file: None
