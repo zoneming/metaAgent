@@ -73,12 +73,17 @@ def test_tool_router_blocks_unauthorized_tool():
     def fake_search(args, context):
         return {"ok": True, "args": args, "step": context["step_id"]}
 
+    def ops_agent(**kwargs):
+        tools = kwargs["tools"]
+        step = kwargs["step"]
+        return tools.invoke(step.tool_hints[0], {"query": "ping"})
+
     router = ToolRouter(
         tool_handlers={"web.search": fake_search},
         permissions={"research": {"web.search"}},
     )
     executor = PipelineExecutor(
-        registry={"ops": lambda step, request, tools: {"step": step.step_id}},
+        registry={"ops": ops_agent},
         tool_router=router,
     )
     plan = ExecutionPlan(
