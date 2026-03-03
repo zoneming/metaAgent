@@ -6,6 +6,7 @@ from backend.chat.repository import ChatRepository
 from backend.chat.service import ChatService
 from backend.llm.client import LLMClient
 from backend.llm.model_policy import PipelineStageModelPolicy
+from backend.knowledge.retrieve import EvidenceRecord, retrieve_document_evidence
 from backend.knowledge.web_search import TavilyWebSearchAdapter
 from backend.evaluation.critic import CriticEvaluator
 from backend.evaluation.contracts import CriticBand, CriticEvaluation
@@ -14,6 +15,7 @@ from backend.pipeline.executor import PipelineExecutor
 from backend.pipeline.classifier import TaskClassifier
 from backend.pipeline.contracts import ExecutionPlan, PlanStep, TaskClassification, TaskType
 from backend.pipeline.planner import TaskPlanner
+from backend.strategy.contracts import FeedbackSignal
 from backend.tools.router import ToolRouter
 
 
@@ -594,3 +596,115 @@ def test_strategy_fallback_passes_empty_runtime_overrides_when_snapshot_missing(
         assert overrides.strategy_version is None
         assert overrides.retrieval_depth is None
         assert overrides.verification_level is None
+
+
+def test_no_feedback_baseline_planner_prompt_omits_feedback_clause():
+    policy = PipelineStageModelPolicy(
+        classifier_model="classify-model",
+        planner_model="planner-model",
+        executor_model="executor-model",
+    )
+    llm_client = FakeLLMClient(
+        responses=[
+            {
+                "steps": [
+                    {
+                        "step_id": "step-1",
+                        "agent_role": "assistant",
+                        "goal": "answer",
+                        "tool_hints": [],
+                    }
+                ]
+            }
+        ]
+    )
+    planner = TaskPlanner(llm_client=llm_client, model_policy=policy)
+    classification = TaskClassification(task_type=TaskType.GENERAL, confidence=0.9)
+
+    _ = planner.plan("Give me a summary of this topic.", classification)
+
+    prompt = llm_client.calls[0]["prompt"]
+    assert "Feedback signal --" not in prompt
+
+
+def test_feedback_influence_planner_prompt_includes_feedback_clause():
+    policy = PipelineStageModelPolicy(
+        classifier_model="classify-model",
+        planner_model="planner-model",
+        executor_model="executor-model",
+    )
+    llm_client = FakeLLMClient(
+        responses=[
+            {
+                "steps": [
+                    {
+                        "step_id": "step-1",
+                        "agent_role": "assistant",
+                        "goal": "answer",
+                        "tool_hints": [],
+                    }
+                ]
+            }
+        ]
+    )
+    planner = TaskPlanner(llm_client=llm_client, model_policy=policy)
+    classification = TaskClassification(task_type=TaskType.GENERAL, confidence=0.9)
+
+    _ = planner.plan(
+        "Give me a summary of this topic.",
+        classification,
+        feedback_signal_override=FeedbackSignal(
+            strictness_shift=1,
+            source_penalties={"domain:example.com": 0.4},
+            negative_count=2,
+            positive_count=0,
+        ),
+    )
+
+    prompt = llm_client.calls[0]["prompt"]
+    assert "Feedback signal --" in prompt
+    assert "scoped source penalties: 1" in prompt
+
+
+def test_source_unreliable_penalty_demotes_external_evidence():
+    class _NoDocsIngest:
+        def list_retrieval_chunks(self, _conversation_id):
+            return []
+
+    evidence = [
+        EvidenceRecord(
+            source_type="web",
+            source_label="Old unreliable source",
+            source_url="https://bad.example.com/post",
+            confidence=0.9,
+            chunk_id="web-1",
+            document_id="web-1",
+            text="policy update from last year",
+            page_start=1,
+            page_end=1,
+        ),
+        EvidenceRecord(
+            source_type="web",
+            source_label="Trusted source",
+            source_url="https://good.example.com/post",
+            confidence=0.7,
+            chunk_id="web-2",
+            document_id="web-2",
+            text="policy update from this year",
+            page_start=1,
+            page_end=1,
+        ),
+    ]
+
+    ranked = retrieve_document_evidence(
+        conversation_id="conv-1",
+        query_text="policy update",
+        ingest_service=_NoDocsIngest(),
+        max_results=2,
+        external_evidence=evidence,
+        source_penalties={"domain:bad.example.com": 0.6},
+    )
+
+    assert len(ranked) == 2
+    assert ranked[0].source_url == "https://good.example.com/post"
+    assert ranked[1].source_url == "https://bad.example.com/post"

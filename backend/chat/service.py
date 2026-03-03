@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from typing import Protocol
 
 from backend.chat.repository import ChatRepository
@@ -70,6 +71,11 @@ class ChatService:
             baseline_policy=self._pipeline_runtime.model_policy,
             snapshot=self._repository.get_latest_strategy(conversation_id),
         )
+        if self._strategy_manager is not None:
+            strategy_overrides = replace(
+                strategy_overrides,
+                feedback_signal=self._strategy_manager.build_feedback_signal(conversation_id=conversation_id),
+            )
         events, assistant_text = self._pipeline_runtime.execute_stream(
             user_request=content,
             context_messages=context_messages,

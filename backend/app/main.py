@@ -74,8 +74,10 @@ def _build_hybrid_evidence_resolver(
     *,
     ingest_service: KnowledgeIngestService,
     web_search: TavilyWebSearchAdapter,
+    strategy_manager: StrategyManager,
 ):
     def resolve(*, conversation_id: str, user_request: str) -> list[EvidenceRecord]:
+        feedback_signal = strategy_manager.build_feedback_signal(conversation_id=conversation_id)
         web_evidence: list[EvidenceRecord] = []
         if _needs_web_search(user_request):
             payload = web_search.search(query=user_request, max_results=3)
@@ -103,6 +105,7 @@ def _build_hybrid_evidence_resolver(
             ingest_service=ingest_service,
             max_results=6,
             external_evidence=web_evidence,
+            source_penalties=feedback_signal.source_penalties,
         )
 
     return resolve
@@ -179,6 +182,7 @@ def create_app(db_path: str = ":memory:", llm_client: LLMClient | None = None) -
         evidence_resolver=_build_hybrid_evidence_resolver(
             ingest_service=app.state.knowledge_ingest,
             web_search=web_search,
+            strategy_manager=strategy_manager,
         ),
         citation_formatter=_build_hybrid_citation_formatter(),
         critic_evaluator=critic_evaluator,

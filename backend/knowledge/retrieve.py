@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Iterable
+from typing import Iterable, Mapping
+from urllib.parse import urlparse
 
 from backend.knowledge.ingest import KnowledgeIngestService
 
@@ -28,6 +29,7 @@ def retrieve_document_evidence(
     ingest_service: KnowledgeIngestService,
     max_results: int = 6,
     external_evidence: Iterable[EvidenceRecord] | None = None,
+    source_penalties: Mapping[str, float] | None = None,
 ) -> list[EvidenceRecord]:
     if max_results <= 0:
         return []
@@ -61,8 +63,13 @@ def retrieve_document_evidence(
     if not external_evidence or len(document_slice) >= max_results:
         return document_slice
 
+    external_slice = _rank_external_evidence(
+        query_text=query_text,
+        evidence=external_evidence,
+        source_penalties=source_penalties or {},
+    )
     remaining = max_results - len(document_slice)
-    return [*document_slice, *list(external_evidence)[:remaining]]
+    return [*document_slice, *external_slice[:remaining]]
 
 
 def _tokenize(text: str) -> set[str]:
@@ -79,3 +86,60 @@ def _score_chunk(query_tokens: set[str], chunk_text: str) -> float:
     if overlap == 0:
         return 0.1
     return min(1.0, overlap / len(query_tokens))
+
+
+def _rank_external_evidence(
+    *,
+    query_text: str,
+    evidence: Iterable[EvidenceRecord],
+    source_penalties: Mapping[str, float],
+) -> list[EvidenceRecord]:
+    if not source_penalties:
+        return list(evidence)
+
+    query_tokens = _tokenize(query_text)
+    ranked: list[tuple[float, int, EvidenceRecord]] = []
+    for index, entry in enumerate(evidence):
+        penalty = _source_penalty_for_entry(entry, query_tokens, source_penalties)
+        adjusted_confidence = max(0.0, entry.confidence * (1 - penalty))
+        adjusted = EvidenceRecord(
+            source_type=entry.source_type,
+            source_label=entry.source_label,
+            source_url=entry.source_url,
+            confidence=round(adjusted_confidence, 3),
+            chunk_id=entry.chunk_id,
+            document_id=entry.document_id,
+            text=entry.text,
+            page_start=entry.page_start,
+            page_end=entry.page_end,
+            reachable=entry.reachable and penalty < 0.95,
+        )
+        ranked.append((adjusted.confidence, index, adjusted))
+
+    ranked.sort(key=lambda row: (-row[0], row[1]))
+    return [entry for _, _, entry in ranked]
+
+
+def _source_penalty_for_entry(
+    entry: EvidenceRecord,
+    query_tokens: set[str],
+    source_penalties: Mapping[str, float],
+) -> float:
+    penalty = 0.0
+    if entry.source_url:
+        exact = source_penalties.get(f"url:{entry.source_url}")
+        if exact:
+            penalty = max(penalty, exact)
+        domain = urlparse(entry.source_url).netloc.lower()
+        if domain:
+            domain_penalty = source_penalties.get(f"domain:{domain}")
+            if domain_penalty:
+                penalty = max(penalty, domain_penalty)
+
+    text_tokens = _tokenize(entry.text)
+    shared = query_tokens & text_tokens
+    for token in shared:
+        topic_penalty = source_penalties.get(f"topic:{token}")
+        if topic_penalty:
+            penalty = max(penalty, topic_penalty)
+    return min(0.8, penalty)

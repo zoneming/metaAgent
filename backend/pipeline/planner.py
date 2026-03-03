@@ -7,6 +7,7 @@ from pydantic import ValidationError
 from backend.llm.client import LLMClient
 from backend.llm.model_policy import PipelineStageModelPolicy
 from backend.pipeline.contracts import ExecutionPlan, TaskClassification
+from backend.strategy.contracts import FeedbackSignal
 
 
 class TaskPlanner:
@@ -21,6 +22,7 @@ class TaskPlanner:
         model_policy_override: PipelineStageModelPolicy | None = None,
         retrieval_depth_override: int | None = None,
         verification_level_override: str | None = None,
+        feedback_signal_override: FeedbackSignal | None = None,
     ) -> ExecutionPlan:
         active_policy = model_policy_override or self._model_policy
         selected_model = active_policy.for_planner()
@@ -29,6 +31,15 @@ class TaskPlanner:
             strategy_clause = (
                 f" Strategy override -- retrieval depth: {retrieval_depth_override}. "
                 f"Verification level: {verification_level_override}."
+            )
+        if feedback_signal_override is not None:
+            source_penalty_count = len(feedback_signal_override.source_penalties)
+            strategy_clause += (
+                " Feedback signal -- "
+                f"strictness shift: {feedback_signal_override.strictness_shift}; "
+                f"negative count: {feedback_signal_override.negative_count}; "
+                f"positive count: {feedback_signal_override.positive_count}; "
+                f"scoped source penalties: {source_penalty_count}."
             )
         response = self._llm_client.complete_json(
             prompt=(
@@ -58,9 +69,14 @@ class TaskPlanner:
                 raise ValueError(
                     "Unable to build a valid execution plan. Please try again."
                 ) from exc
-        return self._apply_search_policy(plan, user_request)
+        return self._apply_search_policy(plan, user_request, feedback_signal_override)
 
-    def _apply_search_policy(self, plan: ExecutionPlan, user_request: str) -> ExecutionPlan:
+    def _apply_search_policy(
+        self,
+        plan: ExecutionPlan,
+        user_request: str,
+        feedback_signal: FeedbackSignal | None = None,
+    ) -> ExecutionPlan:
         needs_web = _has_recency_or_external_intent(user_request)
         doc_only = _is_document_only_request(user_request)
 

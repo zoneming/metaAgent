@@ -67,6 +67,7 @@ class PipelineRuntime:
             model_policy_override=overrides.model_policy if overrides else None,
             retrieval_depth_override=overrides.retrieval_depth if overrides else None,
             verification_level_override=overrides.verification_level if overrides else None,
+            feedback_signal_override=overrides.feedback_signal if overrides else None,
         )
         events.append(RuntimeStreamEvent(type="step_completed", step="plan"))
         events.append(RuntimeStreamEvent(type="plan_ready", plan_steps=plan.steps))
