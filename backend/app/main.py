@@ -11,6 +11,7 @@ from backend.api.ws_chat import build_router
 from backend.chat.repository import ChatRepository
 from backend.chat.service import ChatService
 from backend.chat.session_manager import SessionManager
+from backend.evaluation.critic import CriticEvaluator
 from backend.knowledge.citations import format_answer_with_citations
 from backend.knowledge.ingest import KnowledgeIngestService
 from backend.knowledge.retrieve import EvidenceRecord, retrieve_document_evidence
@@ -146,6 +147,7 @@ def create_app(db_path: str = ":memory:", llm_client: LLMClient | None = None) -
         classifier_model="classifier-model",
         planner_model="planner-model",
         executor_model="executor-model",
+        critic_model="critic-model",
     )
     classifier = TaskClassifier(llm_client=effective_llm, model_policy=model_policy)
     planner = TaskPlanner(llm_client=effective_llm, model_policy=model_policy)
@@ -163,6 +165,10 @@ def create_app(db_path: str = ":memory:", llm_client: LLMClient | None = None) -
         planner=planner,
         executor=executor,
     )
+    critic_evaluator = CriticEvaluator(
+        llm_client=effective_llm,
+        model_policy=model_policy,
+    )
     app.state.chat_service = ChatService(
         repository=app.state.repository,
         pipeline_runtime=runtime,
@@ -171,6 +177,7 @@ def create_app(db_path: str = ":memory:", llm_client: LLMClient | None = None) -
             web_search=web_search,
         ),
         citation_formatter=_build_hybrid_citation_formatter(),
+        critic_evaluator=critic_evaluator,
     )
 
     app.include_router(

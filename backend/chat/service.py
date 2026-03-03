@@ -4,6 +4,7 @@ from collections.abc import Awaitable, Callable
 from typing import Protocol
 
 from backend.chat.repository import ChatRepository
+from backend.evaluation.contracts import CriticEvaluation
 from backend.events.schema import (
     DoneEvent,
     PlanReadyEvent,
@@ -28,6 +29,10 @@ class CitationFormatter(Protocol):
     def __call__(self, answer_text: str, evidence: list[EvidenceRecord]) -> str: ...
 
 
+class CriticEvaluatorPort(Protocol):
+    def evaluate(self, *, user_request: str, assistant_response: str) -> CriticEvaluation: ...
+
+
 class ChatService:
     def __init__(
         self,
@@ -36,12 +41,14 @@ class ChatService:
         max_history_messages: int = 8,
         evidence_resolver: EvidenceResolver | None = None,
         citation_formatter: CitationFormatter | None = None,
+        critic_evaluator: CriticEvaluatorPort | None = None,
     ) -> None:
         self._repository = repository
         self._pipeline_runtime = pipeline_runtime
         self._max_history_messages = max_history_messages
         self._evidence_resolver = evidence_resolver
         self._citation_formatter = citation_formatter
+        self._critic_evaluator = critic_evaluator
 
     async def run_message(
         self,
@@ -72,6 +79,16 @@ class ChatService:
                 user_request=content,
             )
             assistant_text = self._citation_formatter(assistant_text, evidence)
+
+        if self._critic_evaluator is not None:
+            try:
+                self._critic_evaluator.evaluate(
+                    user_request=content,
+                    assistant_response=assistant_text,
+                )
+            except Exception:
+                # Critic is best-effort and must never block the user-facing response path.
+                pass
 
         for token in assistant_text.split():
             await emit(

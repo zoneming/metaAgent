@@ -12,9 +12,11 @@ class PipelineStageModelPolicy(BaseModel):
     classifier_model: str
     planner_model: str
     executor_model: str
+    critic_model: str | None = None
     classifier_fallbacks: list[str] = Field(default_factory=list)
     planner_fallbacks: list[str] = Field(default_factory=list)
     executor_fallbacks: list[str] = Field(default_factory=list)
+    critic_fallbacks: list[str] = Field(default_factory=list)
 
     def for_classifier(self) -> StageModelSelection:
         return StageModelSelection(
@@ -32,4 +34,11 @@ class PipelineStageModelPolicy(BaseModel):
         return StageModelSelection(
             model_key=self.executor_model,
             fallback_models=list(self.executor_fallbacks),
+        )
+
+    def for_critic(self) -> StageModelSelection:
+        model_key = self.critic_model or self.executor_model
+        return StageModelSelection(
+            model_key=model_key,
+            fallback_models=list(self.critic_fallbacks),
         )

@@ -1,6 +1,15 @@
+import asyncio
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from backend.chat.repository import ChatRepository
+from backend.chat.service import ChatService
 from backend.llm.client import LLMClient
 from backend.llm.model_policy import PipelineStageModelPolicy
 from backend.knowledge.web_search import TavilyWebSearchAdapter
+from backend.evaluation.critic import CriticEvaluator
+from backend.evaluation.contracts import CriticBand, CriticEvaluation
+from backend.pipeline.runtime import RuntimeStreamEvent
 from backend.pipeline.executor import PipelineExecutor
 from backend.pipeline.classifier import TaskClassifier
 from backend.pipeline.contracts import ExecutionPlan, PlanStep, TaskClassification, TaskType
@@ -24,6 +33,38 @@ class FakeLLMClient(LLMClient):
         if not self.responses:
             raise AssertionError("No fake response available")
         return self.responses.pop(0)
+
+
+class _FakeRuntime:
+    def execute_stream(self, *, user_request, context_messages=None, emit_tokens=True):
+        events = [
+            RuntimeStreamEvent(type="step_started", step="classify"),
+            RuntimeStreamEvent(type="step_completed", step="classify"),
+            RuntimeStreamEvent(type="step_started", step="plan"),
+            RuntimeStreamEvent(type="step_completed", step="plan"),
+            RuntimeStreamEvent(type="step_started", step="execute"),
+            RuntimeStreamEvent(type="step_completed", step="execute"),
+        ]
+        return events, f"Echo: {user_request}"
+
+
+class _RecordingCritic:
+    def __init__(self, should_raise: bool = False):
+        self.should_raise = should_raise
+        self.calls = []
+
+    def evaluate(self, *, user_request: str, assistant_response: str) -> CriticEvaluation:
+        self.calls.append((user_request, assistant_response))
+        if self.should_raise:
+            raise RuntimeError("critic unavailable")
+        return CriticEvaluation(
+            available=True,
+            score=0.8,
+            confidence=0.8,
+            band=CriticBand.ADEQUATE,
+            rationale="Adequate response",
+            subscores={"overall": 0.8},
+        )
 
 
 def test_classifier_and_planner_contracts():
@@ -311,3 +352,148 @@ def test_tavily_adapter_returns_safe_failure_when_key_missing():
     assert payload["results"] == []
     assert payload["error"]["code"] == "web_search_unavailable"
     assert "unavailable" in payload["error"]["message"].lower()
+
+
+def test_critic_evaluator_returns_valid_contract_payload():
+    policy = PipelineStageModelPolicy(
+        classifier_model="classify-model",
+        planner_model="planner-model",
+        executor_model="executor-model",
+        critic_model="critic-model",
+        critic_fallbacks=["critic-fallback"],
+    )
+    llm_client = FakeLLMClient(
+        responses=[
+            {
+                "score": 0.88,
+                "confidence": 0.9,
+                "band": "strong",
+                "rationale": "Clear answer with grounded reasoning.",
+                "subscores": {"accuracy": 0.9, "clarity": 0.86},
+            }
+        ]
+    )
+    evaluator = CriticEvaluator(llm_client=llm_client, model_policy=policy)
+
+    result = evaluator.evaluate(
+        user_request="Summarize this topic",
+        assistant_response="Here is a concise summary.",
+    )
+
+    assert isinstance(result, CriticEvaluation)
+    assert result.available is True
+    assert result.score == 0.88
+    assert result.confidence == 0.9
+    assert result.band is CriticBand.STRONG
+    assert result.subscores["accuracy"] == 0.9
+    assert llm_client.calls[0]["model"] == "critic-model"
+    assert llm_client.calls[0]["fallback_models"] == ["critic-fallback"]
+
+
+def test_critic_evaluator_normalizes_invalid_payload_to_unavailable():
+    policy = PipelineStageModelPolicy(
+        classifier_model="classify-model",
+        planner_model="planner-model",
+        executor_model="executor-model",
+        critic_model="critic-model",
+    )
+    llm_client = FakeLLMClient(
+        responses=[
+            {
+                "score": 2.4,
+                "confidence": -1,
+                "band": "unknown",
+                "rationale": "",
+                "subscores": "invalid",
+            }
+        ]
+    )
+    evaluator = CriticEvaluator(llm_client=llm_client, model_policy=policy)
+
+    result = evaluator.evaluate(
+        user_request="Question",
+        assistant_response="Answer",
+    )
+
+    assert result.available is False
+    assert result.error_code == "evaluation_unavailable"
+    assert result.score is None
+    assert result.band is CriticBand.UNAVAILABLE
+
+
+def test_policy_exposes_dedicated_critic_model_selection():
+    policy = PipelineStageModelPolicy(
+        classifier_model="classify-model",
+        planner_model="planner-model",
+        executor_model="executor-model",
+        critic_model="critic-model",
+        critic_fallbacks=["critic-fallback"],
+    )
+
+    selected = policy.for_critic()
+    assert selected.model_key == "critic-model"
+    assert selected.fallback_models == ["critic-fallback"]
+
+
+def test_chat_service_runs_critic_non_fatally_and_preserves_done_lifecycle():
+    with TemporaryDirectory() as temp_dir:
+        db_path = str(Path(temp_dir) / "chat.db")
+        repository = ChatRepository(db_path=db_path)
+        conversation_id = repository.create_conversation()
+        repository.append_message(conversation_id, "user", "hello", "run-user")
+
+        critic = _RecordingCritic()
+        service = ChatService(
+            repository=repository,
+            pipeline_runtime=_FakeRuntime(),
+            critic_evaluator=critic,
+        )
+
+        emitted = []
+
+        async def emit(event):
+            emitted.append(event)
+
+        result = asyncio.run(
+            service.run_message(
+                run_id="run-1",
+                conversation_id=conversation_id,
+                content="hello",
+                emit=emit,
+            )
+        )
+
+        assert result == "Echo: hello"
+        assert len(critic.calls) == 1
+        assert emitted[-1].type == "done"
+
+
+def test_chat_service_continues_when_critic_raises():
+    with TemporaryDirectory() as temp_dir:
+        db_path = str(Path(temp_dir) / "chat.db")
+        repository = ChatRepository(db_path=db_path)
+        conversation_id = repository.create_conversation()
+        repository.append_message(conversation_id, "user", "hello", "run-user")
+
+        service = ChatService(
+            repository=repository,
+            pipeline_runtime=_FakeRuntime(),
+            critic_evaluator=_RecordingCritic(should_raise=True),
+        )
+
+        emitted = []
+
+        async def emit(event):
+            emitted.append(event)
+
+        result = asyncio.run(
+            service.run_message(
+                run_id="run-2",
+                conversation_id=conversation_id,
+                content="hello",
+                emit=emit,
+            )
+        )
+
+        assert result == "Echo: hello"
+        assert emitted[-1].type == "done"
