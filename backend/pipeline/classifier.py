@@ -10,8 +10,13 @@ class TaskClassifier:
         self._llm_client = llm_client
         self._model_policy = model_policy
 
-    def classify(self, user_request: str) -> TaskClassification:
-        selected_model = self._model_policy.for_classifier()
+    def classify(
+        self,
+        user_request: str,
+        model_policy_override: PipelineStageModelPolicy | None = None,
+    ) -> TaskClassification:
+        active_policy = model_policy_override or self._model_policy
+        selected_model = active_policy.for_classifier()
         response = self._llm_client.complete_json(
             prompt=(
                 "Classify user request into one task type: "

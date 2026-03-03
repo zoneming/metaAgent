@@ -3,10 +3,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
+from backend.llm.model_policy import PipelineStageModelPolicy
 from backend.pipeline.classifier import TaskClassifier
 from backend.pipeline.contracts import PlanStep
 from backend.pipeline.executor import PipelineExecutor
 from backend.pipeline.planner import TaskPlanner
+from backend.strategy.applier import RuntimeStrategyOverrides
 
 
 @dataclass(frozen=True)
@@ -26,12 +28,18 @@ class PipelineRuntime:
         classifier: TaskClassifier,
         planner: TaskPlanner,
         executor: PipelineExecutor,
+        model_policy: PipelineStageModelPolicy,
         max_history_messages: int = 8,
     ) -> None:
         self._classifier = classifier
         self._planner = planner
         self._executor = executor
+        self._model_policy = model_policy
         self._max_history_messages = max_history_messages
+
+    @property
+    def model_policy(self) -> PipelineStageModelPolicy:
+        return self._model_policy
 
     def execute_stream(
         self,
@@ -39,16 +47,27 @@ class PipelineRuntime:
         user_request: str,
         context_messages: list[dict[str, str]] | None = None,
         emit_tokens: bool = True,
+        strategy_overrides: RuntimeStrategyOverrides | None = None,
     ) -> tuple[list[RuntimeStreamEvent], str]:
         context_window = (context_messages or [])[-self._max_history_messages :]
         pipeline_request = self._compose_pipeline_request(user_request, context_window)
+        overrides = strategy_overrides
 
         events: list[RuntimeStreamEvent] = [RuntimeStreamEvent(type="step_started", step="classify")]
-        classification = self._classifier.classify(pipeline_request)
+        classification = self._classifier.classify(
+            pipeline_request,
+            model_policy_override=overrides.model_policy if overrides else None,
+        )
         events.append(RuntimeStreamEvent(type="step_completed", step="classify"))
 
         events.append(RuntimeStreamEvent(type="step_started", step="plan"))
-        plan = self._planner.plan(pipeline_request, classification)
+        plan = self._planner.plan(
+            pipeline_request,
+            classification,
+            model_policy_override=overrides.model_policy if overrides else None,
+            retrieval_depth_override=overrides.retrieval_depth if overrides else None,
+            verification_level_override=overrides.verification_level if overrides else None,
+        )
         events.append(RuntimeStreamEvent(type="step_completed", step="plan"))
         events.append(RuntimeStreamEvent(type="plan_ready", plan_steps=plan.steps))
         for step in plan.steps:
@@ -65,6 +84,7 @@ class PipelineRuntime:
         result = self._executor.execute(
             pipeline_request,
             plan,
+            model_policy_override=overrides.model_policy if overrides else None,
             on_step_status=lambda step_id, agent_role, status: events.append(
                 RuntimeStreamEvent(
                     type="plan_step_status",

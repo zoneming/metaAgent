@@ -14,13 +14,28 @@ class TaskPlanner:
         self._llm_client = llm_client
         self._model_policy = model_policy
 
-    def plan(self, user_request: str, classification: TaskClassification) -> ExecutionPlan:
-        selected_model = self._model_policy.for_planner()
+    def plan(
+        self,
+        user_request: str,
+        classification: TaskClassification,
+        model_policy_override: PipelineStageModelPolicy | None = None,
+        retrieval_depth_override: int | None = None,
+        verification_level_override: str | None = None,
+    ) -> ExecutionPlan:
+        active_policy = model_policy_override or self._model_policy
+        selected_model = active_policy.for_planner()
+        strategy_clause = ""
+        if retrieval_depth_override is not None and verification_level_override is not None:
+            strategy_clause = (
+                f" Strategy override -- retrieval depth: {retrieval_depth_override}. "
+                f"Verification level: {verification_level_override}."
+            )
         response = self._llm_client.complete_json(
             prompt=(
                 "Build an ordered list of execution steps with fields: step_id, "
                 "agent_role, goal, tool_hints. "
-                f"Task type: {classification.task_type}. Request: {user_request}"
+                f"Task type: {classification.task_type}. Request: {user_request}."
+                f"{strategy_clause}"
             ),
             model=selected_model.model_key,
             fallback_models=selected_model.fallback_models,

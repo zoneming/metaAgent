@@ -43,9 +43,11 @@ class PipelineExecutor:
         user_request: str,
         plan: ExecutionPlan,
         on_step_status: Callable[[str, str, str], None] | None = None,
+        model_policy_override: PipelineStageModelPolicy | None = None,
     ) -> ExecutionResult:
         step_results: list[StepExecutionResult] = []
-        executor_model = self._model_policy.for_executor().model_key if self._model_policy else None
+        active_policy = model_policy_override or self._model_policy
+        executor_model = active_policy.for_executor().model_key if active_policy else None
 
         for step in plan.steps:
             if on_step_status is not None:

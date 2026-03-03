@@ -36,7 +36,14 @@ class FakeLLMClient(LLMClient):
 
 
 class _FakeRuntime:
-    def execute_stream(self, *, user_request, context_messages=None, emit_tokens=True):
+    def execute_stream(
+        self,
+        *,
+        user_request,
+        context_messages=None,
+        emit_tokens=True,
+        strategy_overrides=None,
+    ):
         events = [
             RuntimeStreamEvent(type="step_started", step="classify"),
             RuntimeStreamEvent(type="step_completed", step="classify"),
@@ -538,6 +545,11 @@ def test_strategy_fallback_passes_empty_runtime_overrides_when_snapshot_missing(
     class _CaptureRuntime:
         def __init__(self):
             self.calls = []
+            self.model_policy = PipelineStageModelPolicy(
+                classifier_model="classify-model",
+                planner_model="planner-model",
+                executor_model="executor-model",
+            )
 
         def execute_stream(
             self,

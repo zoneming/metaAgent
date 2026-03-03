@@ -17,6 +17,7 @@ from backend.events.schema import (
 )
 from backend.knowledge.retrieve import EvidenceRecord
 from backend.pipeline.runtime import PipelineRuntime, RuntimeStreamEvent
+from backend.strategy.applier import apply_strategy_snapshot
 from backend.strategy.manager import StrategyManager
 
 
@@ -63,10 +64,15 @@ class ChatService:
         emit: EmitEvent,
     ) -> str:
         context_messages = self._load_context_messages(conversation_id, run_id)
+        strategy_overrides = apply_strategy_snapshot(
+            baseline_policy=self._pipeline_runtime.model_policy,
+            snapshot=self._repository.get_latest_strategy(conversation_id),
+        )
         events, assistant_text = self._pipeline_runtime.execute_stream(
             user_request=content,
             context_messages=context_messages,
             emit_tokens=False,
+            strategy_overrides=strategy_overrides,
         )
 
         for event in events:
