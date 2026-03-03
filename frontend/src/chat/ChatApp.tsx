@@ -4,6 +4,8 @@ import { useChatSession } from "./useChatSession";
 import { createWsClient, type ChatTransport } from "../protocol/wsClient";
 import { Composer } from "./components/Composer";
 import { MessageBubble } from "./components/MessageBubble";
+import { PlanTimeline } from "./components/PlanTimeline";
+import { RunProgress } from "./components/RunProgress";
 import { UploadStatus } from "./components/UploadStatus";
 import { getErrorMessage } from "./errorMessages";
 
@@ -66,6 +68,8 @@ export function ChatApp({ transport }: ChatAppProps): React.JSX.Element {
           <MessageBubble key={message.id} message={message} />
         ))}
       </section>
+      <PlanTimeline plan={session.activePlan} />
+      <RunProgress plan={session.activePlan} stepStatusById={session.stepStatusById} />
       <UploadStatus
         uploads={session.uploads}
         onDetach={(documentId) => {
