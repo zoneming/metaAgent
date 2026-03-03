@@ -161,6 +161,34 @@ class ChatRepository:
             ).fetchone()
         return int(row["count"]) if row is not None else 0
 
+    def count_recent_quality_points_after_rowid(self, conversation_id: str, rowid: int) -> int:
+        with self._lock:
+            row = self._connection.execute(
+                """
+                SELECT COUNT(*) AS count
+                FROM run_evaluations
+                WHERE conversation_id = ? AND available = 1 AND score IS NOT NULL AND rowid > ?
+                """,
+                (conversation_id, rowid),
+            ).fetchone()
+        return int(row["count"]) if row is not None else 0
+
+    def get_latest_quality_rowid(self, conversation_id: str) -> int | None:
+        with self._lock:
+            row = self._connection.execute(
+                """
+                SELECT rowid
+                FROM run_evaluations
+                WHERE conversation_id = ? AND available = 1 AND score IS NOT NULL
+                ORDER BY rowid DESC
+                LIMIT 1
+                """,
+                (conversation_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        return int(row["rowid"])
+
     def create_strategy_version(self, snapshot: StrategySnapshot) -> StrategySnapshot:
         with self._lock, self._connection:
             self._ensure_conversation(snapshot.conversation_id)
@@ -306,10 +334,11 @@ class ChatRepository:
                     to_version,
                     trigger_window_size,
                     trigger_ewma,
+                    latest_quality_rowid,
                     changed_fields_json,
                     rationale,
                     created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))
                 """,
                 (
                     update.conversation_id,
@@ -317,6 +346,7 @@ class ChatRepository:
                     update.to_version,
                     update.trigger_window_size,
                     update.trigger_ewma,
+                    update.latest_quality_rowid,
                     json.dumps([entry.model_dump(mode="json") for entry in update.changed_fields], sort_keys=True),
                     update.rationale,
                     update.created_at,
@@ -330,6 +360,7 @@ class ChatRepository:
                     to_version,
                     trigger_window_size,
                     trigger_ewma,
+                    latest_quality_rowid,
                     changed_fields_json,
                     rationale,
                     created_at
@@ -353,6 +384,7 @@ class ChatRepository:
             changed_fields=json.loads(str(row["changed_fields_json"])),
             rationale=str(row["rationale"]),
             created_at=str(row["created_at"]),
+            latest_quality_rowid=row["latest_quality_rowid"],
         )
 
     def list_strategy_updates(self, conversation_id: str, limit: int = 20) -> list[StrategyUpdateRecord]:
@@ -365,6 +397,7 @@ class ChatRepository:
                     to_version,
                     trigger_window_size,
                     trigger_ewma,
+                    latest_quality_rowid,
                     changed_fields_json,
                     rationale,
                     created_at
@@ -386,9 +419,14 @@ class ChatRepository:
                 changed_fields=json.loads(str(row["changed_fields_json"])),
                 rationale=str(row["rationale"]),
                 created_at=str(row["created_at"]),
+                latest_quality_rowid=row["latest_quality_rowid"],
             )
             for row in rows
         ]
+
+    def get_latest_strategy_update(self, conversation_id: str) -> StrategyUpdateRecord | None:
+        updates = self.list_strategy_updates(conversation_id=conversation_id, limit=1)
+        return updates[0] if updates else None
 
     def list_messages(self, conversation_id: str) -> list[dict[str, object]]:
         with self._lock:

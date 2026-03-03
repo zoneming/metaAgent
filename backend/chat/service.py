@@ -17,6 +17,7 @@ from backend.events.schema import (
 )
 from backend.knowledge.retrieve import EvidenceRecord
 from backend.pipeline.runtime import PipelineRuntime, RuntimeStreamEvent
+from backend.strategy.manager import StrategyManager
 
 
 EmitEvent = Callable[[object], Awaitable[None]]
@@ -43,6 +44,7 @@ class ChatService:
         evidence_resolver: EvidenceResolver | None = None,
         citation_formatter: CitationFormatter | None = None,
         critic_evaluator: CriticEvaluatorPort | None = None,
+        strategy_manager: StrategyManager | None = None,
     ) -> None:
         self._repository = repository
         self._pipeline_runtime = pipeline_runtime
@@ -50,6 +52,7 @@ class ChatService:
         self._evidence_resolver = evidence_resolver
         self._citation_formatter = citation_formatter
         self._critic_evaluator = critic_evaluator
+        self._strategy_manager = strategy_manager
 
     async def run_message(
         self,
@@ -108,6 +111,12 @@ class ChatService:
             run_id=run_id,
             evaluation=evaluation,
         )
+        if self._strategy_manager is not None:
+            self._strategy_manager.observe_run(
+                conversation_id=conversation_id,
+                run_id=run_id,
+                evaluation=evaluation,
+            )
         await emit(
             EvaluationCompletedEvent(
                 run_id=run_id,

@@ -41,6 +41,7 @@ class StrategyUpdateRecord(BaseModel):
     changed_fields: list[StrategyFieldChange] = Field(default_factory=list)
     rationale: str
     created_at: str | None = None
+    latest_quality_rowid: int | None = None
 
 
 class RunQualityPoint(BaseModel):

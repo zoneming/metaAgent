@@ -87,6 +87,7 @@ CREATE TABLE IF NOT EXISTS strategy_updates (
     to_version INTEGER NOT NULL,
     trigger_window_size INTEGER NOT NULL,
     trigger_ewma REAL NOT NULL,
+    latest_quality_rowid INTEGER,
     changed_fields_json TEXT NOT NULL,
     rationale TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
