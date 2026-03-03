@@ -89,7 +89,7 @@ Plans:
 - [x] 04-02-PLAN.md: Feedback ingestion foundation (API router, validation, durable feedback storage)
 - [x] 04-03-PLAN.md: Frontend feedback controls and improvement indicators (in-chat corrections + strategy update UX)
 - [x] 04-04-PLAN.md: Runtime strategy application and strategy_updated event wiring
-- [ ] 04-05-PLAN.md: Feedback-driven policy influence wiring (planner/retrieval bounded behavior changes)
+- [x] 04-05-PLAN.md: Feedback-driven policy influence wiring (planner/retrieval bounded behavior changes)
 
 ### Phase 5: Sandbox and Output
 **Goal**: User can get sandboxed calculations and export research as structured output
@@ -131,6 +131,6 @@ Note: Phase 5 (Sandbox and Output) can begin after Phase 2 if parallelizing with
 | 1. Foundation and Chat Pipeline | 6/6 | Complete | 2026-03-02 |
 | 2. Knowledge Layer | 4/4 | Complete | 2026-03-02 |
 | 3. Transparency and Evaluation | 5/5 | Complete | 2026-03-03 |
-| 4. Self-Evolution Engine | 4/5 | In progress | 2026-03-03 |
+| 4. Self-Evolution Engine | 5/5 | In progress | 2026-03-03 |
 | 5. Sandbox and Output | 0/2 | Not started | - |
 | 6. Polish and Hardening | 0/2 | Not started | - |
