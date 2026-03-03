@@ -323,4 +323,111 @@ describe("useChatSession", () => {
       });
     });
   });
+
+  describe("plan status", () => {
+    it("stores plan metadata and step status transitions for active run", async () => {
+      const transport = new MockTransport();
+      const { result } = renderHook(() => useChatSession(transport));
+
+      act(() => {
+        transport.emit({ type: "conversation", conversation_id: "conv-plan" });
+        transport.emit({ type: "ack", run_id: "run-plan", conversation_id: "conv-plan" });
+        transport.emit({
+          type: "plan_ready",
+          run_id: "run-plan",
+          conversation_id: "conv-plan",
+          steps: [
+            { step_id: "step-1", goal: "Classify", agent_role: "classifier", tool_hints: [] },
+            { step_id: "step-2", goal: "Plan", agent_role: "planner", tool_hints: ["search"] }
+          ]
+        });
+        transport.emit({
+          type: "plan_step_status",
+          run_id: "run-plan",
+          conversation_id: "conv-plan",
+          step_id: "step-1",
+          agent_role: "classifier",
+          status: "queued"
+        });
+        transport.emit({
+          type: "plan_step_status",
+          run_id: "run-plan",
+          conversation_id: "conv-plan",
+          step_id: "step-1",
+          agent_role: "classifier",
+          status: "running"
+        });
+        transport.emit({
+          type: "plan_step_status",
+          run_id: "run-plan",
+          conversation_id: "conv-plan",
+          step_id: "step-1",
+          agent_role: "classifier",
+          status: "completed"
+        });
+        transport.emit({
+          type: "plan_step_status",
+          run_id: "run-plan",
+          conversation_id: "conv-plan",
+          step_id: "step-2",
+          agent_role: "planner",
+          status: "failed"
+        });
+      });
+
+      await waitFor(() => {
+        expect(result.current.activePlan?.runId).toBe("run-plan");
+        expect(result.current.activePlan?.steps).toHaveLength(2);
+        expect(result.current.stepStatusById["step-1"]?.status).toBe("completed");
+        expect(result.current.stepStatusById["step-2"]?.status).toBe("failed");
+      });
+    });
+
+    it("ignores stale run plan updates once a newer run becomes active", async () => {
+      const transport = new MockTransport();
+      const { result } = renderHook(() => useChatSession(transport));
+
+      act(() => {
+        transport.emit({ type: "conversation", conversation_id: "conv-stale" });
+        transport.emit({ type: "ack", run_id: "run-old", conversation_id: "conv-stale" });
+        transport.emit({
+          type: "plan_ready",
+          run_id: "run-old",
+          conversation_id: "conv-stale",
+          steps: [{ step_id: "old-step", goal: "Old", agent_role: "planner", tool_hints: [] }]
+        });
+        transport.emit({ type: "ack", run_id: "run-new", conversation_id: "conv-stale" });
+        transport.emit({
+          type: "plan_ready",
+          run_id: "run-new",
+          conversation_id: "conv-stale",
+          steps: [{ step_id: "new-step", goal: "New", agent_role: "executor", tool_hints: [] }]
+        });
+        transport.emit({
+          type: "plan_step_status",
+          run_id: "run-new",
+          conversation_id: "conv-stale",
+          step_id: "new-step",
+          agent_role: "executor",
+          status: "running"
+        });
+        transport.emit({
+          type: "plan_step_status",
+          run_id: "run-old",
+          conversation_id: "conv-stale",
+          step_id: "old-step",
+          agent_role: "planner",
+          status: "failed"
+        });
+      });
+
+      await waitFor(() => {
+        expect(result.current.activePlan?.runId).toBe("run-new");
+        expect(result.current.activePlan?.steps).toHaveLength(1);
+        expect(result.current.activePlan?.steps[0]?.stepId).toBe("new-step");
+        expect(result.current.stepStatusById["new-step"]?.status).toBe("running");
+        expect(result.current.stepStatusById["old-step"]).toBeUndefined();
+      });
+    });
+  });
 });
