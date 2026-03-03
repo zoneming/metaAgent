@@ -3,6 +3,7 @@ from pathlib import Path
 from backend.chat.repository import ChatRepository
 from backend.evaluation.contracts import CriticBand, CriticEvaluation
 from backend.strategy.contracts import (
+    FeedbackSignal,
     StrategyFieldChange,
     StrategySnapshot,
     StrategyUpdateRecord,
@@ -291,3 +292,122 @@ def test_bounded_delta_caps_depth_and_model_tiers_and_avoids_noop(tmp_path: Path
     assert result.applied is False
     assert result.reason == "no_bounded_delta"
     assert repository.get_latest_strategy(conversation_id).version == 1
+
+
+def test_feedback_signal_aggregates_source_unreliable_with_bounded_penalties(tmp_path: Path) -> None:
+    repository = _repo(tmp_path)
+    conversation_id = repository.create_conversation("conv-feedback-agg")
+    manager = StrategyManager(repository=repository, feedback_window=10, max_source_penalty=0.6)
+
+    repository.append_feedback(
+        conversation_id=conversation_id,
+        run_id="run-1",
+        feedback_type="source_unreliable",
+        source_url="https://example.com/a",
+    )
+    repository.append_feedback(
+        conversation_id=conversation_id,
+        run_id="run-2",
+        feedback_type="source_unreliable",
+        source_url="https://example.com/b",
+    )
+    repository.append_feedback(
+        conversation_id=conversation_id,
+        run_id="run-3",
+        feedback_type="answer_incorrect",
+    )
+
+    signal = manager.build_feedback_signal(conversation_id=conversation_id)
+
+    assert isinstance(signal, FeedbackSignal)
+    assert signal.strictness_shift == 1
+    assert signal.source_penalties["domain:example.com"] > 0.0
+    assert signal.source_penalties["domain:example.com"] <= 0.6
+    assert signal.source_penalties["url:https://example.com/a"] <= 0.6
+
+
+def test_feedback_decay_allows_recent_good_result_to_relax_signal(tmp_path: Path) -> None:
+    repository = _repo(tmp_path)
+    conversation_id = repository.create_conversation("conv-feedback-decay")
+    manager = StrategyManager(repository=repository, feedback_window=10, feedback_decay=0.5)
+
+    repository.append_feedback(
+        conversation_id=conversation_id,
+        run_id="run-1",
+        feedback_type="source_unreliable",
+        source_url="https://old.example.com/a",
+    )
+    repository.append_feedback(
+        conversation_id=conversation_id,
+        run_id="run-2",
+        feedback_type="good_result",
+    )
+    repository.append_feedback(
+        conversation_id=conversation_id,
+        run_id="run-3",
+        feedback_type="good_result",
+    )
+
+    signal = manager.build_feedback_signal(conversation_id=conversation_id)
+
+    assert signal.strictness_shift == -1
+    assert signal.positive_count == 2
+    assert signal.negative_count == 1
+
+
+def test_feedback_safety_floor_preserved_under_positive_relaxation(tmp_path: Path) -> None:
+    repository = _repo(tmp_path)
+    conversation_id = repository.create_conversation("conv-feedback-floor")
+    manager = StrategyManager(
+        repository=repository,
+        min_samples=2,
+        low_quality_threshold=0.5,
+        ewma_alpha=0.5,
+        cooldown_runs=0,
+        default_retrieval_depth=3,
+        feedback_window=10,
+    )
+    repository.create_strategy_version(
+        StrategySnapshot(
+            conversation_id=conversation_id,
+            version=1,
+            retrieval_depth=4,
+            executor_model="executor-model",
+            critic_model="critic-model",
+            verification_level="standard",
+            rationale="Elevated from prior correction cycle.",
+            effective_at="2026-03-03T00:00:00Z",
+        )
+    )
+    for index, score in enumerate([0.92, 0.91], start=1):
+        repository.append_run_evaluation(
+            conversation_id=conversation_id,
+            run_id=f"good-run-{index}",
+            evaluation=CriticEvaluation(
+                available=True,
+                score=score,
+                confidence=0.9,
+                band=CriticBand.STRONG,
+                rationale="Strong sample",
+                subscores={"overall": score},
+            ),
+        )
+    repository.append_feedback(
+        conversation_id=conversation_id,
+        run_id="good-run-1",
+        feedback_type="good_result",
+    )
+    repository.append_feedback(
+        conversation_id=conversation_id,
+        run_id="good-run-2",
+        feedback_type="good_result",
+    )
+
+    result = manager.maybe_update_strategy(conversation_id=conversation_id)
+
+    assert result.applied is True
+    assert result.reason == "positive_feedback_relaxation"
+    latest = repository.get_latest_strategy(conversation_id)
+    assert latest is not None
+    assert latest.retrieval_depth == 3
+    assert latest.verification_level == "minimal"

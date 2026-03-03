@@ -51,6 +51,13 @@ class RunQualityPoint(BaseModel):
     created_at: str
 
 
+class FeedbackSignal(BaseModel):
+    strictness_shift: int = Field(ge=-1, le=1, default=0)
+    source_penalties: dict[str, float] = Field(default_factory=dict)
+    negative_count: int = 0
+    positive_count: int = 0
+
+
 class StrategyUpdateResult(BaseModel):
     applied: bool
     reason: str
