@@ -69,6 +69,16 @@ export function ChatApp({ transport }: ChatAppProps): React.JSX.Element {
             key={message.id}
             message={message}
             evaluation={message.runId ? session.evaluationByRunId[message.runId] ?? null : null}
+            strategyUpdate={message.runId ? session.strategyUpdateByRunId[message.runId] ?? null : null}
+            feedbackState={message.runId ? session.feedbackByRunId[message.runId] : undefined}
+            conversationId={session.conversationId}
+            onSubmitFeedback={({ feedbackType, runId, conversationId }) => {
+              void session.submitFeedback({
+                feedbackType,
+                runId,
+                conversationId
+              });
+            }}
           />
         ))}
       </section>
