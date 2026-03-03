@@ -480,4 +480,63 @@ describe("useChatSession", () => {
       });
     });
   });
+
+  it("stores strategy_updated metadata by run id for transparency UI", async () => {
+    const transport = new MockTransport();
+    const { result } = renderHook(() => useChatSession(transport));
+
+    act(() => {
+      transport.emit({ type: "conversation", conversation_id: "conv-strategy" });
+      transport.emit({
+        type: "strategy_updated",
+        run_id: "run-strategy",
+        conversation_id: "conv-strategy",
+        old_version: 2,
+        new_version: 3,
+        changes: {
+          planner_model: { before: "gpt-4o-mini", after: "gpt-4.1" }
+        },
+        updated_at: "2026-03-03T00:00:00Z"
+      } as unknown as ServerEvent);
+    });
+
+    await waitFor(() => {
+      const session = result.current as unknown as {
+        strategyUpdateByRunId: Record<string, { oldVersion: number; newVersion: number }>;
+      };
+      expect(session.strategyUpdateByRunId["run-strategy"]).toMatchObject({
+        oldVersion: 2,
+        newVersion: 3
+      });
+    });
+  });
+
+  it("tracks feedback submission state and errors deterministically", async () => {
+    const transport = new MockTransport();
+    const { result } = renderHook(() => useChatSession(transport));
+
+    act(() => {
+      transport.emit({ type: "conversation", conversation_id: "conv-feedback" });
+    });
+
+    await act(async () => {
+      const session = result.current as unknown as {
+        submitFeedback: (payload: unknown) => Promise<void>;
+      };
+      await session.submitFeedback({
+        kind: "answer_incorrect",
+        runId: "run-feedback",
+        conversationId: "conv-feedback"
+      });
+    });
+
+    await waitFor(() => {
+      const session = result.current as unknown as {
+        feedbackByRunId: Record<string, { status: string; error?: string }>;
+      };
+      expect(session.feedbackByRunId["run-feedback"]).toMatchObject({
+        status: "submitted"
+      });
+    });
+  });
 });
