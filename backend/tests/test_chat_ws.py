@@ -7,6 +7,8 @@ from fastapi.testclient import TestClient
 from backend.app.main import create_app
 from backend.evaluation.contracts import CriticBand, CriticEvaluation
 from backend.events.schema import SERVER_EVENT_ADAPTER
+from backend.strategy.contracts import StrategySnapshot
+from backend.strategy.manager import StrategyManager
 
 
 class _FixedCriticEvaluator:
@@ -356,6 +358,108 @@ class ChatWebSocketTests(unittest.TestCase):
             self.assertEqual(evaluation["band"], "unavailable")
             self.assertEqual(evaluation["error_code"], "critic_timeout")
             self.assertEqual(evaluation["rationale"], "Critic timed out.")
+
+    def test_strategy_updated_event_emits_typed_payload(self) -> None:
+        with TemporaryDirectory() as temp_dir:
+            db_path = str(Path(temp_dir) / "chat.db")
+            app = create_app(db_path=db_path)
+            app.state.chat_service._critic_evaluator = _FixedCriticEvaluator(  # noqa: SLF001
+                CriticEvaluation(
+                    available=True,
+                    score=0.2,
+                    confidence=0.9,
+                    band=CriticBand.WEAK,
+                    rationale="Weak answer quality.",
+                    subscores={"overall": 0.2},
+                )
+            )
+            app.state.chat_service._strategy_manager = StrategyManager(  # noqa: SLF001
+                repository=app.state.repository,
+                min_samples=1,
+                low_quality_threshold=0.5,
+                ewma_alpha=0.5,
+                cooldown_runs=0,
+            )
+
+            with TestClient(app).websocket_connect("/ws/chat") as ws:
+                initial = ws.receive_json(timeout=1.0)
+                ws.send_json({"type": "send", "content": "trigger strategy update"})
+                ack_event = ws.receive_json(timeout=1.0)
+                run_id = ack_event["run_id"]
+                conversation_id = initial["conversation_id"]
+
+                events = []
+                while True:
+                    event = ws.receive_json(timeout=1.0)
+                    if event.get("run_id") == run_id:
+                        events.append(event)
+                    if event["type"] == "done":
+                        break
+
+            strategy_event = next(event for event in events if event["type"] == "strategy_updated")
+            self.assertEqual(strategy_event["run_id"], run_id)
+            self.assertEqual(strategy_event["conversation_id"], conversation_id)
+            self.assertIn("from_version", strategy_event)
+            self.assertIn("to_version", strategy_event)
+            self.assertIn("changed_fields", strategy_event)
+            self.assertGreaterEqual(len(strategy_event["changed_fields"]), 1)
+
+    def test_strategy_update_ordering_and_noop_suppression(self) -> None:
+        with TemporaryDirectory() as temp_dir:
+            db_path = str(Path(temp_dir) / "chat.db")
+            app = create_app(db_path=db_path)
+            app.state.chat_service._critic_evaluator = _FixedCriticEvaluator(  # noqa: SLF001
+                CriticEvaluation(
+                    available=True,
+                    score=0.2,
+                    confidence=0.9,
+                    band=CriticBand.WEAK,
+                    rationale="Weak answer quality.",
+                    subscores={"overall": 0.2},
+                )
+            )
+            app.state.chat_service._strategy_manager = StrategyManager(  # noqa: SLF001
+                repository=app.state.repository,
+                min_samples=1,
+                low_quality_threshold=0.5,
+                ewma_alpha=0.5,
+                cooldown_runs=0,
+                max_retrieval_depth=4,
+                executor_model_ladder=["executor-model", "executor-model-pro"],
+                verification_level_ladder=["minimal", "standard"],
+            )
+
+            with TestClient(app).websocket_connect("/ws/chat") as ws:
+                initial = ws.receive_json(timeout=1.0)
+                conversation_id = initial["conversation_id"]
+                app.state.repository.create_strategy_version(
+                    StrategySnapshot(
+                        conversation_id=conversation_id,
+                        version=1,
+                        retrieval_depth=4,
+                        executor_model="executor-model-pro",
+                        critic_model="critic-model",
+                        verification_level="standard",
+                        rationale="Already at cap.",
+                        effective_at="2026-03-03T00:00:00Z",
+                    )
+                )
+
+                ws.send_json({"type": "send", "content": "no-op strategy update"})
+                ack_event = ws.receive_json(timeout=1.0)
+                run_id = ack_event["run_id"]
+
+                events = []
+                while True:
+                    event = ws.receive_json(timeout=1.0)
+                    if event.get("run_id") == run_id:
+                        events.append(event)
+                    if event["type"] == "done":
+                        break
+
+            event_types = [event["type"] for event in events]
+            self.assertNotIn("strategy_updated", event_types)
+            self.assertLess(event_types.index("evaluation_completed"), event_types.index("done"))
 
 
 if __name__ == "__main__":
