@@ -96,3 +96,28 @@ CREATE TABLE IF NOT EXISTS strategy_updates (
 
 CREATE INDEX IF NOT EXISTS idx_strategy_updates_recent
     ON strategy_updates(conversation_id, id DESC);
+
+CREATE TABLE IF NOT EXISTS feedback_records (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    conversation_id TEXT NOT NULL,
+    run_id TEXT,
+    feedback_type TEXT NOT NULL CHECK (
+        feedback_type IN (
+            'source_unreliable',
+            'answer_incorrect',
+            'missed_user_constraint',
+            'good_result'
+        )
+    ),
+    note TEXT,
+    source_url TEXT,
+    source_domain TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY(conversation_id) REFERENCES conversations(conversation_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_feedback_records_conversation_recent
+    ON feedback_records(conversation_id, id DESC);
+
+CREATE INDEX IF NOT EXISTS idx_feedback_records_run
+    ON feedback_records(run_id);

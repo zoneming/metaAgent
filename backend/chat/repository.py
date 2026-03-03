@@ -2,13 +2,27 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
+from dataclasses import dataclass
 from threading import RLock
+from urllib.parse import urlparse
 from uuid import uuid4
 
 from backend.db.connection import create_sqlite_connection
 from backend.evaluation.contracts import CriticBand, CriticEvaluation
 from backend.knowledge.models import ConversationDocument
 from backend.strategy.contracts import RunQualityPoint, StrategySnapshot, StrategyUpdateRecord
+
+
+@dataclass(frozen=True)
+class FeedbackRecord:
+    id: int
+    conversation_id: str
+    run_id: str | None
+    feedback_type: str
+    note: str | None
+    source_url: str | None
+    source_domain: str | None
+    created_at: str
 
 
 class ChatRepository:
@@ -536,6 +550,114 @@ class ChatRepository:
                 (conversation_id, document_id),
             )
         return cursor.rowcount > 0
+
+    def append_feedback(
+        self,
+        *,
+        conversation_id: str,
+        run_id: str | None,
+        feedback_type: str,
+        note: str | None = None,
+        source_url: str | None = None,
+    ) -> FeedbackRecord:
+        source_domain = None
+        if source_url:
+            source_domain = urlparse(source_url).netloc or None
+
+        with self._lock, self._connection:
+            self._ensure_conversation(conversation_id)
+            self._connection.execute(
+                """
+                INSERT INTO feedback_records(
+                    conversation_id,
+                    run_id,
+                    feedback_type,
+                    note,
+                    source_url,
+                    source_domain
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (conversation_id, run_id, feedback_type, note, source_url, source_domain),
+            )
+            row = self._connection.execute(
+                """
+                SELECT
+                    id,
+                    conversation_id,
+                    run_id,
+                    feedback_type,
+                    note,
+                    source_url,
+                    source_domain,
+                    created_at
+                FROM feedback_records
+                WHERE conversation_id = ?
+                ORDER BY id DESC
+                LIMIT 1
+                """,
+                (conversation_id,),
+            ).fetchone()
+
+        if row is None:
+            raise RuntimeError("Failed to persist feedback record")
+
+        return FeedbackRecord(
+            id=int(row["id"]),
+            conversation_id=str(row["conversation_id"]),
+            run_id=row["run_id"],
+            feedback_type=str(row["feedback_type"]),
+            note=row["note"],
+            source_url=row["source_url"],
+            source_domain=row["source_domain"],
+            created_at=str(row["created_at"]),
+        )
+
+    def list_feedback_window(self, *, conversation_id: str, limit: int = 20) -> list[FeedbackRecord]:
+        with self._lock:
+            rows = self._connection.execute(
+                """
+                SELECT
+                    id,
+                    conversation_id,
+                    run_id,
+                    feedback_type,
+                    note,
+                    source_url,
+                    source_domain,
+                    created_at
+                FROM (
+                    SELECT
+                        id,
+                        conversation_id,
+                        run_id,
+                        feedback_type,
+                        note,
+                        source_url,
+                        source_domain,
+                        created_at
+                    FROM feedback_records
+                    WHERE conversation_id = ?
+                    ORDER BY id DESC
+                    LIMIT ?
+                ) recent
+                ORDER BY id ASC
+                """,
+                (conversation_id, limit),
+            ).fetchall()
+
+        return [
+            FeedbackRecord(
+                id=int(row["id"]),
+                conversation_id=str(row["conversation_id"]),
+                run_id=row["run_id"],
+                feedback_type=str(row["feedback_type"]),
+                note=row["note"],
+                source_url=row["source_url"],
+                source_domain=row["source_domain"],
+                created_at=str(row["created_at"]),
+            )
+            for row in rows
+        ]
 
     def _ensure_conversation(self, conversation_id: str) -> None:
         self._connection.execute(
