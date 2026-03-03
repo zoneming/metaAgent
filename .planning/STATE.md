@@ -3,12 +3,12 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: unknown
-last_updated: "2026-03-03T05:33:39.850Z"
+last_updated: "2026-03-03T05:36:34.496Z"
 progress:
   total_phases: 4
   completed_phases: 3
   total_plans: 20
-  completed_plans: 17
+  completed_plans: 18
 ---
 
 # Project State
@@ -23,11 +23,11 @@ See: .planning/PROJECT.md (updated 2026-03-01)
 ## Current Position
 
 Phase: 4 of 6 (Self-Evolution Engine)
-Plan: 2 of 5 in current phase
+Plan: 4 of 5 in current phase
 Status: Executing Phase 4
-Last activity: 2026-03-03 -- Completed 04-02 feedback ingestion foundation (API/validation/persistence)
+Last activity: 2026-03-03 -- Completed 04-04 runtime strategy application and strategy_updated event wiring
 
-Progress: [████████░░] 85%
+Progress: [█████████░] 90%
 
 ## Performance Metrics
 
@@ -64,6 +64,7 @@ Progress: [████████░░] 85%
 | Phase 03-transparency-and-evaluation P05 | 10m | 2 tasks | 7 files |
 | Phase 04-self-evolution-engine P01 | 8m | 2 tasks | 6 files |
 | Phase 04-self-evolution-engine P02 | 3m | 1 tasks | 5 files |
+| Phase 04-self-evolution-engine P04 | 7m | 2 tasks | 10 files |
 
 ## Accumulated Context
 
@@ -112,6 +113,9 @@ Recent decisions affecting current work:
 - [Phase 04-self-evolution-engine]: Track cooldown using persisted latest quality rowid to keep adaptation deterministic across process restarts.
 - [Phase 04-self-evolution-engine]: Persist feedback with normalized source_domain derived from source_url for future bounded influence weighting.
 - [Phase 04-self-evolution-engine]: Expose feedback window as a POST body endpoint to match the repo's lightweight test client constraints.
+- [Phase 04-self-evolution-engine]: Apply strategy snapshots through copied PipelineStageModelPolicy for centralized routing.
+- [Phase 04-self-evolution-engine]: Emit strategy_updated only for applied deltas, ordered after evaluation_completed and before done.
+- [Phase 04-self-evolution-engine]: Use latest persisted strategy snapshot per run with baseline-safe fallback when absent.
 
 ### Pending Todos
 
@@ -126,5 +130,5 @@ None yet.
 ## Session Continuity
 
 Last session: 2026-03-03
-Stopped at: Completed 04-02-PLAN.md
+Stopped at: Completed 04-04-PLAN.md
 Resume file: None
