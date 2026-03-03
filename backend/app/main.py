@@ -24,6 +24,7 @@ from backend.pipeline.classifier import TaskClassifier
 from backend.pipeline.executor import PipelineExecutor
 from backend.pipeline.planner import TaskPlanner
 from backend.pipeline.runtime import PipelineRuntime
+from backend.sandbox.executor import DockerSandboxExecutor
 from backend.strategy.manager import StrategyManager
 from backend.tools.router import ToolRouter
 
@@ -43,6 +44,16 @@ def _assistant_agent(**kwargs):
                     "Using web evidence for a recency/external request. "
                     f"{response}"
                 )
+    if "sandbox.exec" in step.tool_hints:
+        sandbox_payload = tools.invoke(
+            "sandbox.exec",
+            {"expression": kwargs["user_request"]},
+        )
+        if sandbox_payload.get("ok"):
+            response = f"Calculation result: {sandbox_payload.get('result', '')}"
+        else:
+            error = sandbox_payload.get("error") or {}
+            response = str(error.get("message", "Sandbox execution failed."))
 
     return {
         "response": response,
@@ -157,10 +168,14 @@ def create_app(db_path: str = ":memory:", llm_client: LLMClient | None = None) -
     classifier = TaskClassifier(llm_client=effective_llm, model_policy=model_policy)
     planner = TaskPlanner(llm_client=effective_llm, model_policy=model_policy)
     web_search = TavilyWebSearchAdapter(api_key=os.getenv("TAVILY_API_KEY"))
+    sandbox_executor = DockerSandboxExecutor()
     executor = PipelineExecutor(
         registry={"assistant": _assistant_agent},
         tool_router=ToolRouter(
-            tool_handlers=build_default_tool_handlers(web_search=web_search),
+            tool_handlers=build_default_tool_handlers(
+                web_search=web_search,
+                sandbox_executor=sandbox_executor,
+            ),
             permissions=build_default_tool_permissions(),
         ),
         model_policy=model_policy,

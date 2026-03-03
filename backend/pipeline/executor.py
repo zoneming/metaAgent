@@ -65,6 +65,7 @@ class PipelineExecutor:
                     tools=tools,
                     executor_model=executor_model,
                 )
+                output = self._strip_internal_execution_fields(output)
                 output = self._enforce_hybrid_conflict_policy(output)
                 step_results.append(
                     StepExecutionResult(
@@ -117,3 +118,28 @@ class PipelineExecutor:
             f"Web evidence says: {web_claim}"
         )
         return output
+
+    @staticmethod
+    def _strip_internal_execution_fields(output: dict[str, Any]) -> dict[str, Any]:
+        forbidden = {
+            "execution_code",
+            "internal_command",
+            "trace",
+            "stdout",
+            "stderr",
+            "raw_container_output",
+            "container_id",
+        }
+
+        def sanitize(value: Any) -> Any:
+            if isinstance(value, dict):
+                return {
+                    key: sanitize(current)
+                    for key, current in value.items()
+                    if key not in forbidden
+                }
+            if isinstance(value, list):
+                return [sanitize(item) for item in value]
+            return value
+
+        return sanitize(output)
