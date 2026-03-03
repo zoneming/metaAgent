@@ -82,11 +82,14 @@ Plans:
   1. When quality scores trend low, the strategy manager adjusts policies (retrieval depth, model selection, verification steps) automatically
   2. User sees "getting smarter" indicators when strategies are updated, making the system's improvement visible
   3. User can provide corrections (e.g., "that source is unreliable") that influence future behavior
-**Plans**: TBD
+**Plans**: 5 plans
 
 Plans:
-- [ ] 04-01: Strategy manager (policy adjustment engine, bounded parameter updates, strategy versioning, score trend analysis)
-- [ ] 04-02: User feedback and visibility (correction feedback loop, "getting smarter" indicators, strategy update notifications)
+- [x] 04-01-PLAN.md: Strategy foundation (persistence/contracts/manager with bounded trend-gated adaptation)
+- [ ] 04-02-PLAN.md: Feedback ingestion foundation (API router, validation, durable feedback storage)
+- [ ] 04-03-PLAN.md: Frontend feedback controls and improvement indicators (in-chat corrections + strategy update UX)
+- [ ] 04-04-PLAN.md: Runtime strategy application and strategy_updated event wiring
+- [ ] 04-05-PLAN.md: Feedback-driven policy influence wiring (planner/retrieval bounded behavior changes)
 
 ### Phase 5: Sandbox and Output
 **Goal**: User can get sandboxed calculations and export research as structured output
@@ -128,6 +131,6 @@ Note: Phase 5 (Sandbox and Output) can begin after Phase 2 if parallelizing with
 | 1. Foundation and Chat Pipeline | 6/6 | Complete | 2026-03-02 |
 | 2. Knowledge Layer | 4/4 | Complete | 2026-03-02 |
 | 3. Transparency and Evaluation | 5/5 | Complete | 2026-03-03 |
-| 4. Self-Evolution Engine | 0/2 | Not started | - |
+| 4. Self-Evolution Engine | 1/5 | In progress | 2026-03-03 |
 | 5. Sandbox and Output | 0/2 | Not started | - |
 | 6. Polish and Hardening | 0/2 | Not started | - |
