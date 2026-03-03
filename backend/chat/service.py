@@ -13,6 +13,8 @@ from backend.events.schema import (
     PlanStepStatusEvent,
     StepCompletedEvent,
     StepStartedEvent,
+    StrategyUpdatedEvent,
+    StrategyUpdatedField,
     TokenEvent,
 )
 from backend.knowledge.retrieve import EvidenceRecord
@@ -117,8 +119,9 @@ class ChatService:
             run_id=run_id,
             evaluation=evaluation,
         )
+        strategy_update = None
         if self._strategy_manager is not None:
-            self._strategy_manager.observe_run(
+            strategy_update = self._strategy_manager.observe_run(
                 conversation_id=conversation_id,
                 run_id=run_id,
                 evaluation=evaluation,
@@ -136,6 +139,29 @@ class ChatService:
                 error_code=evaluation.error_code,
             )
         )
+        if (
+            strategy_update is not None
+            and strategy_update.applied
+            and strategy_update.delta is not None
+            and strategy_update.new_version is not None
+        ):
+            await emit(
+                StrategyUpdatedEvent(
+                    run_id=run_id,
+                    conversation_id=conversation_id,
+                    from_version=strategy_update.delta.from_version,
+                    to_version=strategy_update.delta.to_version,
+                    reason=strategy_update.reason,
+                    changed_fields=[
+                        StrategyUpdatedField(
+                            field=change.field,
+                            before=change.before,
+                            after=change.after,
+                        )
+                        for change in strategy_update.delta.changes
+                    ],
+                )
+            )
 
         await emit(DoneEvent(run_id=run_id, conversation_id=conversation_id))
         self._repository.append_message(

@@ -98,6 +98,22 @@ class EvaluationCompletedEvent(BaseEnvelope):
     error_code: str | None = None
 
 
+class StrategyUpdatedField(BaseModel):
+    field: str
+    before: object | None = None
+    after: object | None = None
+
+
+class StrategyUpdatedEvent(BaseEnvelope):
+    type: Literal["strategy_updated"] = "strategy_updated"
+    run_id: str
+    conversation_id: str
+    from_version: int
+    to_version: int
+    reason: str
+    changed_fields: list[StrategyUpdatedField] = Field(default_factory=list)
+
+
 class DoneEvent(BaseEnvelope):
     type: Literal["done"] = "done"
     run_id: str
@@ -145,6 +161,7 @@ ServerEvent = Union[
     PlanReadyEvent,
     PlanStepStatusEvent,
     EvaluationCompletedEvent,
+    StrategyUpdatedEvent,
     DoneEvent,
     CancelledEvent,
     ErrorEvent,

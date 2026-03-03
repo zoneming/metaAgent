@@ -24,6 +24,7 @@ from backend.pipeline.classifier import TaskClassifier
 from backend.pipeline.executor import PipelineExecutor
 from backend.pipeline.planner import TaskPlanner
 from backend.pipeline.runtime import PipelineRuntime
+from backend.strategy.manager import StrategyManager
 from backend.tools.router import ToolRouter
 
 
@@ -171,6 +172,7 @@ def create_app(db_path: str = ":memory:", llm_client: LLMClient | None = None) -
         llm_client=effective_llm,
         model_policy=model_policy,
     )
+    strategy_manager = StrategyManager(repository=app.state.repository)
     app.state.chat_service = ChatService(
         repository=app.state.repository,
         pipeline_runtime=runtime,
@@ -180,6 +182,7 @@ def create_app(db_path: str = ":memory:", llm_client: LLMClient | None = None) -
         ),
         citation_formatter=_build_hybrid_citation_formatter(),
         critic_evaluator=critic_evaluator,
+        strategy_manager=strategy_manager,
     )
 
     app.include_router(
