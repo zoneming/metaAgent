@@ -64,6 +64,31 @@ class MockUploadApi {
   }
 }
 
+class MockFeedbackApi {
+  public submissions: Array<{
+    conversation_id: string;
+    run_id?: string;
+    feedback_type: string;
+    note?: string;
+    source_url?: string;
+  }> = [];
+  public shouldFail = false;
+
+  async submitFeedback(payload: {
+    conversation_id: string;
+    run_id?: string;
+    feedback_type: string;
+    note?: string;
+    source_url?: string;
+  }): Promise<{ feedback_id: number; created_at?: string }> {
+    this.submissions.push(payload);
+    if (this.shouldFail) {
+      throw new Error("feedback rejected");
+    }
+    return { feedback_id: this.submissions.length, created_at: "2026-03-03T00:00:00Z" };
+  }
+}
+
 describe("useChatSession", () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -491,51 +516,79 @@ describe("useChatSession", () => {
         type: "strategy_updated",
         run_id: "run-strategy",
         conversation_id: "conv-strategy",
-        old_version: 2,
-        new_version: 3,
-        changes: {
-          planner_model: { before: "gpt-4o-mini", after: "gpt-4.1" }
-        },
+        from_version: 2,
+        to_version: 3,
+        reason: "model upgrade",
+        changed_fields: [{ field: "planner_model", before: "gpt-4o-mini", after: "gpt-4.1" }],
         updated_at: "2026-03-03T00:00:00Z"
-      } as unknown as ServerEvent);
+      });
     });
 
     await waitFor(() => {
-      const session = result.current as unknown as {
-        strategyUpdateByRunId: Record<string, { oldVersion: number; newVersion: number }>;
-      };
-      expect(session.strategyUpdateByRunId["run-strategy"]).toMatchObject({
-        oldVersion: 2,
-        newVersion: 3
+      expect(result.current.strategyUpdateByRunId["run-strategy"]).toMatchObject({
+        fromVersion: 2,
+        toVersion: 3,
+        reason: "model upgrade"
       });
     });
   });
 
   it("tracks feedback submission state and errors deterministically", async () => {
     const transport = new MockTransport();
-    const { result } = renderHook(() => useChatSession(transport));
+    const feedbackApi = new MockFeedbackApi();
+    const { result } = renderHook(() => useChatSession(transport, undefined, feedbackApi));
 
     act(() => {
       transport.emit({ type: "conversation", conversation_id: "conv-feedback" });
     });
 
     await act(async () => {
-      const session = result.current as unknown as {
-        submitFeedback: (payload: unknown) => Promise<void>;
-      };
-      await session.submitFeedback({
-        kind: "answer_incorrect",
+      await result.current.submitFeedback({
+        feedbackType: "answer_incorrect",
         runId: "run-feedback",
-        conversationId: "conv-feedback"
+        conversationId: "conv-feedback",
+        sourceUrl: "https://example.com/source"
       });
     });
 
     await waitFor(() => {
-      const session = result.current as unknown as {
-        feedbackByRunId: Record<string, { status: string; error?: string }>;
-      };
-      expect(session.feedbackByRunId["run-feedback"]).toMatchObject({
+      expect(result.current.feedbackByRunId["run-feedback"]).toMatchObject({
         status: "submitted"
+      });
+      expect(feedbackApi.submissions).toEqual([
+        {
+          conversation_id: "conv-feedback",
+          run_id: "run-feedback",
+          feedback_type: "answer_incorrect",
+          note: undefined,
+          source_url: "https://example.com/source"
+        }
+      ]);
+    });
+  });
+
+  it("stores feedback error state when submission fails", async () => {
+    const transport = new MockTransport();
+    const feedbackApi = new MockFeedbackApi();
+    feedbackApi.shouldFail = true;
+    const { result } = renderHook(() => useChatSession(transport, undefined, feedbackApi));
+
+    act(() => {
+      transport.emit({ type: "conversation", conversation_id: "conv-feedback-error" });
+    });
+
+    await act(async () => {
+      await result.current.submitFeedback({
+        feedbackType: "missed_user_constraint",
+        runId: "run-feedback-error",
+        conversationId: "conv-feedback-error"
+      });
+    });
+
+    await waitFor(() => {
+      expect(result.current.feedbackByRunId["run-feedback-error"]).toMatchObject({
+        status: "error",
+        error: "feedback rejected"
       });
     });
   });

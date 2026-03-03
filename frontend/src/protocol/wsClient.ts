@@ -51,6 +51,17 @@ export type ServerEvent =
       error_code?: string | null;
       v?: string;
     }
+  | {
+      type: "strategy_updated";
+      run_id: string;
+      conversation_id: string;
+      from_version: number;
+      to_version: number;
+      reason: string;
+      changed_fields: Array<{ field: string; before?: unknown; after?: unknown }>;
+      updated_at?: string;
+      v?: string;
+    }
   | { type: "error"; message: string; run_id?: string | null; conversation_id?: string | null; v?: string };
 
 export type EventHandler = (event: ServerEvent) => void;

@@ -44,6 +44,44 @@ export type RunEvaluation = {
   errorCode?: string | null;
 };
 
+export type StrategyFieldDelta = {
+  field: string;
+  before: unknown;
+  after: unknown;
+};
+
+export type RunStrategyUpdate = {
+  runId: string;
+  conversationId: string;
+  fromVersion: number;
+  toVersion: number;
+  reason: string;
+  changedFields: StrategyFieldDelta[];
+  updatedAt: string;
+};
+
+export type FeedbackType =
+  | "source_unreliable"
+  | "answer_incorrect"
+  | "missed_user_constraint"
+  | "good_result";
+
+export type FeedbackSubmissionInput = {
+  conversationId?: string;
+  runId?: string;
+  feedbackType: FeedbackType;
+  note?: string;
+  sourceUrl?: string;
+};
+
+export type FeedbackSubmissionState = {
+  status: "submitting" | "submitted" | "error";
+  feedbackType: FeedbackType;
+  feedbackId?: number;
+  submittedAt?: string;
+  error?: string;
+};
+
 export type DocumentUploadEntry = {
   documentId: string;
   filename: string;
@@ -60,6 +98,16 @@ type UploadApi = {
   detachDocument: (conversationId: string, documentId: string) => Promise<{ detached: boolean }>;
 };
 
+type FeedbackApi = {
+  submitFeedback: (payload: {
+    conversation_id: string;
+    run_id?: string;
+    feedback_type: FeedbackType;
+    note?: string;
+    source_url?: string;
+  }) => Promise<{ feedback_id: number; created_at?: string }>;
+};
+
 export type ChatSessionState = {
   conversationId: string | null;
   messages: ChatMessage[];
@@ -69,11 +117,15 @@ export type ChatSessionState = {
   activePlan: RunPlan | null;
   stepStatusById: Record<string, RunStepStatus>;
   evaluationByRunId: Record<string, RunEvaluation>;
+  strategyUpdateByRunId: Record<string, RunStrategyUpdate>;
+  latestStrategyUpdate: RunStrategyUpdate | null;
+  feedbackByRunId: Record<string, FeedbackSubmissionState>;
   send: (text: string) => void;
   stop: () => void;
   newConversation: () => void;
   attachFile: (file: File) => Promise<void>;
   detachDocument: (documentId: string) => Promise<void>;
+  submitFeedback: (payload: FeedbackSubmissionInput) => Promise<void>;
 };
 
 type PersistedConversation = {
@@ -89,6 +141,8 @@ type SessionStore = {
   planByRunId: Record<string, RunPlan>;
   stepStatusByRunId: Record<string, Record<string, RunStepStatus>>;
   evaluationByRunId: Record<string, RunEvaluation>;
+  strategyUpdateByRunId: Record<string, RunStrategyUpdate>;
+  feedbackByRunId: Record<string, FeedbackSubmissionState>;
 };
 
 const ACTIVE_CONVERSATION_STORAGE_KEY = "metaAgent.chat.activeConversationId";
@@ -166,7 +220,9 @@ function hydrateInitialState(): SessionStore {
       activeRunId: null,
       planByRunId: {},
       stepStatusByRunId: {},
-      evaluationByRunId: {}
+      evaluationByRunId: {},
+      strategyUpdateByRunId: {},
+      feedbackByRunId: {}
     };
   }
   const persisted = loadConversation(conversationId);
@@ -178,7 +234,9 @@ function hydrateInitialState(): SessionStore {
     activeRunId: null,
     planByRunId: {},
     stepStatusByRunId: {},
-    evaluationByRunId: {}
+    evaluationByRunId: {},
+    strategyUpdateByRunId: {},
+    feedbackByRunId: {}
   };
 }
 
@@ -221,6 +279,29 @@ const defaultUploadApi: UploadApi = {
   }
 };
 
+const defaultFeedbackApi: FeedbackApi = {
+  async submitFeedback(payload) {
+    const response = await fetch("/api/feedback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+
+    if (!response.ok) {
+      const payloadOrFallback = (await response.json().catch(() => ({}))) as
+        | { detail?: string }
+        | { detail?: Array<{ msg?: string }> };
+      if (Array.isArray((payloadOrFallback as { detail?: unknown }).detail)) {
+        const detail = (payloadOrFallback as { detail: Array<{ msg?: string }> }).detail;
+        throw new Error(detail[0]?.msg ?? "Feedback submission failed.");
+      }
+      throw new Error((payloadOrFallback as { detail?: string }).detail ?? "Feedback submission failed.");
+    }
+
+    return (await response.json()) as { feedback_id: number; created_at?: string };
+  }
+};
+
 function ensureReadyMessage(messages: ChatMessage[], filename: string, documentId: string): ChatMessage[] {
   const marker = `Document "${filename}" is ready for Q&A. Grounding is active.`;
   if (messages.some((message) => message.content === marker)) {
@@ -231,10 +312,12 @@ function ensureReadyMessage(messages: ChatMessage[], filename: string, documentI
 
 export function useChatSession(
   transportOverride?: ChatTransport,
-  uploadApiOverride?: UploadApi
+  uploadApiOverride?: UploadApi,
+  feedbackApiOverride?: FeedbackApi
 ): ChatSessionState {
   const transport = useMemo(() => transportOverride ?? createWsClient(), [transportOverride]);
   const uploadApi = useMemo(() => uploadApiOverride ?? defaultUploadApi, [uploadApiOverride]);
+  const feedbackApi = useMemo(() => feedbackApiOverride ?? defaultFeedbackApi, [feedbackApiOverride]);
   const [state, setState] = useState<SessionStore>(() => hydrateInitialState());
 
   useEffect(() => {
@@ -253,7 +336,9 @@ export function useChatSession(
             activeRunId: isSameConversation ? previous.activeRunId : null,
             planByRunId: isSameConversation ? previous.planByRunId : {},
             stepStatusByRunId: isSameConversation ? previous.stepStatusByRunId : {},
-            evaluationByRunId: isSameConversation ? previous.evaluationByRunId : {}
+            evaluationByRunId: isSameConversation ? previous.evaluationByRunId : {},
+            strategyUpdateByRunId: isSameConversation ? previous.strategyUpdateByRunId : {},
+            feedbackByRunId: isSameConversation ? previous.feedbackByRunId : {}
           };
         }
 
@@ -380,6 +465,29 @@ export function useChatSession(
           };
         }
 
+        if (event.type === "strategy_updated") {
+          return {
+            ...previous,
+            conversationId: event.conversation_id,
+            strategyUpdateByRunId: {
+              ...previous.strategyUpdateByRunId,
+              [event.run_id]: {
+                runId: event.run_id,
+                conversationId: event.conversation_id,
+                fromVersion: event.from_version,
+                toVersion: event.to_version,
+                reason: event.reason,
+                changedFields: event.changed_fields.map((field) => ({
+                  field: field.field,
+                  before: field.before ?? null,
+                  after: field.after ?? null
+                })),
+                updatedAt: event.updated_at ?? new Date().toISOString()
+              }
+            }
+          };
+        }
+
         if (event.type === "token") {
           let didAppend = false;
           const nextMessages = previous.messages.map((message) => {
@@ -485,7 +593,9 @@ export function useChatSession(
           activeRunId: null,
           planByRunId: {},
           stepStatusByRunId: {},
-          evaluationByRunId: {}
+          evaluationByRunId: {},
+          strategyUpdateByRunId: {},
+          feedbackByRunId: {}
         };
       });
   }, [transport]);
@@ -574,6 +684,62 @@ export function useChatSession(
     [state.conversationId, uploadApi]
   );
 
+  const submitFeedback = useCallback(
+    async (payload: FeedbackSubmissionInput) => {
+      const conversationId = payload.conversationId ?? state.conversationId ?? createId("conv");
+      const runId = payload.runId ?? "conversation";
+
+      setState((previous) => ({
+        ...previous,
+        conversationId,
+        feedbackByRunId: {
+          ...previous.feedbackByRunId,
+          [runId]: {
+            status: "submitting",
+            feedbackType: payload.feedbackType
+          }
+        }
+      }));
+
+      try {
+        const result = await feedbackApi.submitFeedback({
+          conversation_id: conversationId,
+          run_id: payload.runId,
+          feedback_type: payload.feedbackType,
+          note: payload.note,
+          source_url: payload.sourceUrl
+        });
+
+        setState((previous) => ({
+          ...previous,
+          feedbackByRunId: {
+            ...previous.feedbackByRunId,
+            [runId]: {
+              status: "submitted",
+              feedbackType: payload.feedbackType,
+              feedbackId: result.feedback_id,
+              submittedAt: result.created_at ?? new Date().toISOString()
+            }
+          }
+        }));
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "Feedback submission failed.";
+        setState((previous) => ({
+          ...previous,
+          feedbackByRunId: {
+            ...previous.feedbackByRunId,
+            [runId]: {
+              status: "error",
+              feedbackType: payload.feedbackType,
+              error: message
+            }
+          }
+        }));
+      }
+    },
+    [feedbackApi, state.conversationId]
+  );
+
   return {
     conversationId: state.conversationId,
     messages: state.messages,
@@ -583,10 +749,14 @@ export function useChatSession(
     activePlan: state.activeRunId ? state.planByRunId[state.activeRunId] ?? null : null,
     stepStatusById: state.activeRunId ? state.stepStatusByRunId[state.activeRunId] ?? {} : {},
     evaluationByRunId: state.evaluationByRunId,
+    strategyUpdateByRunId: state.strategyUpdateByRunId,
+    latestStrategyUpdate: state.activeRunId ? state.strategyUpdateByRunId[state.activeRunId] ?? null : null,
+    feedbackByRunId: state.feedbackByRunId,
     send,
     stop,
     newConversation,
     attachFile,
-    detachDocument
+    detachDocument,
+    submitFeedback
   };
 }
