@@ -7,6 +7,7 @@ from backend.strategy.contracts import (
     StrategySnapshot,
     StrategyUpdateRecord,
 )
+from backend.strategy.manager import StrategyManager
 
 
 def _repo(tmp_path: Path) -> ChatRepository:
@@ -133,3 +134,160 @@ def test_strategy_persistence_reads_recent_trend_window_in_order(tmp_path: Path)
     window = repository.list_recent_quality_window(conversation_id, limit=3)
     assert [entry.run_id for entry in window] == ["run-1", "run-2", "run-3"]
     assert [entry.score for entry in window] == [0.72, 0.58, 0.43]
+
+
+def test_trend_gate_updates_strategy_only_after_minimum_low_window(tmp_path: Path) -> None:
+    repository = _repo(tmp_path)
+    conversation_id = repository.create_conversation("conv-trend-gate")
+    manager = StrategyManager(
+        repository=repository,
+        min_samples=4,
+        low_quality_threshold=0.5,
+        ewma_alpha=0.4,
+        cooldown_runs=3,
+    )
+
+    for index, score in enumerate([0.36, 0.32, 0.29], start=1):
+        repository.append_run_evaluation(
+            conversation_id=conversation_id,
+            run_id=f"warmup-{index}",
+            evaluation=CriticEvaluation(
+                available=True,
+                score=score,
+                confidence=0.8,
+                band=CriticBand.WEAK,
+                rationale="weak sample",
+                subscores={"overall": score},
+            ),
+        )
+
+    blocked = manager.maybe_update_strategy(conversation_id=conversation_id)
+    assert blocked.applied is False
+    assert blocked.reason == "insufficient_samples"
+
+    repository.append_run_evaluation(
+        conversation_id=conversation_id,
+        run_id="warmup-4",
+        evaluation=CriticEvaluation(
+            available=True,
+            score=0.27,
+            confidence=0.8,
+            band=CriticBand.WEAK,
+            rationale="weak sample",
+            subscores={"overall": 0.27},
+        ),
+    )
+    applied = manager.maybe_update_strategy(conversation_id=conversation_id)
+    assert applied.applied is True
+    assert applied.new_version == 2
+    assert applied.trigger_window_size == 4
+
+
+def test_cooldown_blocks_updates_until_enough_new_runs(tmp_path: Path) -> None:
+    repository = _repo(tmp_path)
+    conversation_id = repository.create_conversation("conv-cooldown")
+    manager = StrategyManager(
+        repository=repository,
+        min_samples=4,
+        low_quality_threshold=0.5,
+        ewma_alpha=0.5,
+        cooldown_runs=3,
+    )
+
+    for index, score in enumerate([0.25, 0.24, 0.26, 0.27], start=1):
+        repository.append_run_evaluation(
+            conversation_id=conversation_id,
+            run_id=f"run-{index}",
+            evaluation=CriticEvaluation(
+                available=True,
+                score=score,
+                confidence=0.8,
+                band=CriticBand.WEAK,
+                rationale="weak sample",
+                subscores={"overall": score},
+            ),
+        )
+
+    first = manager.maybe_update_strategy(conversation_id=conversation_id)
+    assert first.applied is True
+    assert first.new_version == 2
+
+    for index, score in enumerate([0.28, 0.26], start=5):
+        repository.append_run_evaluation(
+            conversation_id=conversation_id,
+            run_id=f"run-{index}",
+            evaluation=CriticEvaluation(
+                available=True,
+                score=score,
+                confidence=0.8,
+                band=CriticBand.WEAK,
+                rationale="weak sample",
+                subscores={"overall": score},
+            ),
+        )
+
+    blocked = manager.maybe_update_strategy(conversation_id=conversation_id)
+    assert blocked.applied is False
+    assert blocked.reason == "cooldown_active"
+
+    repository.append_run_evaluation(
+        conversation_id=conversation_id,
+        run_id="run-7",
+        evaluation=CriticEvaluation(
+            available=True,
+            score=0.22,
+            confidence=0.8,
+            band=CriticBand.WEAK,
+            rationale="weak sample",
+            subscores={"overall": 0.22},
+        ),
+    )
+    second = manager.maybe_update_strategy(conversation_id=conversation_id)
+    assert second.applied is True
+    assert second.new_version == 3
+
+
+def test_bounded_delta_caps_depth_and_model_tiers_and_avoids_noop(tmp_path: Path) -> None:
+    repository = _repo(tmp_path)
+    conversation_id = repository.create_conversation("conv-bounded")
+    manager = StrategyManager(
+        repository=repository,
+        min_samples=2,
+        low_quality_threshold=0.5,
+        ewma_alpha=0.5,
+        cooldown_runs=0,
+        max_retrieval_depth=4,
+        executor_model_ladder=["executor-model", "executor-model-pro"],
+        verification_level_ladder=["minimal", "standard"],
+    )
+
+    repository.create_strategy_version(
+        StrategySnapshot(
+            conversation_id=conversation_id,
+            version=1,
+            retrieval_depth=4,
+            executor_model="executor-model-pro",
+            critic_model="critic-model",
+            verification_level="standard",
+            rationale="Already at cap.",
+            effective_at="2026-03-03T00:00:00Z",
+        )
+    )
+    for index, score in enumerate([0.2, 0.19], start=1):
+        repository.append_run_evaluation(
+            conversation_id=conversation_id,
+            run_id=f"cap-{index}",
+            evaluation=CriticEvaluation(
+                available=True,
+                score=score,
+                confidence=0.8,
+                band=CriticBand.WEAK,
+                rationale="weak sample",
+                subscores={"overall": score},
+            ),
+        )
+
+    result = manager.maybe_update_strategy(conversation_id=conversation_id)
+    assert result.applied is False
+    assert result.reason == "no_bounded_delta"
+    assert repository.get_latest_strategy(conversation_id).version == 1
