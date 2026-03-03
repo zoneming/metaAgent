@@ -9,6 +9,85 @@ from backend.events.schema import SERVER_EVENT_ADAPTER
 
 
 class ChatWebSocketTests(unittest.TestCase):
+    def test_plan_ready_emits_before_step_running(self) -> None:
+        app = create_app(db_path=":memory:")
+
+        with TestClient(app).websocket_connect("/ws/chat") as ws:
+            initial = ws.receive_json(timeout=1.0)
+            self.assertEqual(initial["type"], "conversation")
+
+            ws.send_json({"type": "send", "content": "show me a plan"})
+            ack_event = ws.receive_json(timeout=1.0)
+            run_id = ack_event["run_id"]
+            conversation_id = ack_event["conversation_id"]
+
+            events = []
+            while True:
+                event = ws.receive_json(timeout=1.0)
+                SERVER_EVENT_ADAPTER.validate_python(event)
+                if event.get("run_id") == run_id:
+                    events.append(event)
+                if event["type"] == "done":
+                    break
+
+            indexed_types = [event["type"] for event in events]
+            plan_ready_index = indexed_types.index("plan_ready")
+            running_index = next(
+                index
+                for index, event in enumerate(events)
+                if event["type"] == "plan_step_status" and event["status"] == "running"
+            )
+            self.assertLess(plan_ready_index, running_index)
+
+            plan_ready_events = [event for event in events if event["type"] == "plan_ready"]
+            self.assertEqual(len(plan_ready_events), 1)
+            plan_ready = plan_ready_events[0]
+            self.assertEqual(plan_ready["run_id"], run_id)
+            self.assertEqual(plan_ready["conversation_id"], conversation_id)
+            self.assertGreaterEqual(len(plan_ready["steps"]), 1)
+            self.assertIn("step_id", plan_ready["steps"][0])
+            self.assertIn("agent_role", plan_ready["steps"][0])
+
+    def test_plan_step_status_includes_required_fields_and_transitions(self) -> None:
+        app = create_app(db_path=":memory:")
+
+        with TestClient(app).websocket_connect("/ws/chat") as ws:
+            initial = ws.receive_json(timeout=1.0)
+            self.assertEqual(initial["type"], "conversation")
+
+            ws.send_json({"type": "send", "content": "step status check"})
+            ack_event = ws.receive_json(timeout=1.0)
+            run_id = ack_event["run_id"]
+            conversation_id = ack_event["conversation_id"]
+
+            events = []
+            while True:
+                event = ws.receive_json(timeout=1.0)
+                SERVER_EVENT_ADAPTER.validate_python(event)
+                if event.get("run_id") == run_id:
+                    events.append(event)
+                if event["type"] == "done":
+                    break
+
+            step_status_events = [event for event in events if event["type"] == "plan_step_status"]
+            self.assertGreaterEqual(len(step_status_events), 3)
+
+            for event in step_status_events:
+                self.assertEqual(event["run_id"], run_id)
+                self.assertEqual(event["conversation_id"], conversation_id)
+                self.assertIn(event["status"], {"queued", "running", "completed", "failed"})
+                self.assertTrue(event["step_id"])
+                self.assertTrue(event["agent_role"])
+
+            step_one_statuses = [
+                event["status"]
+                for event in step_status_events
+                if event["step_id"] == "step-1" and event["agent_role"] == "assistant"
+            ]
+            self.assertIn("queued", step_one_statuses)
+            self.assertIn("running", step_one_statuses)
+            self.assertIn("completed", step_one_statuses)
+
     def test_send_stream_emits_typed_lifecycle_events(self) -> None:
         app = create_app(db_path=":memory:")
 
