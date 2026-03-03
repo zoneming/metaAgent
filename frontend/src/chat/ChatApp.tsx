@@ -65,7 +65,11 @@ export function ChatApp({ transport }: ChatAppProps): React.JSX.Element {
       {errorMessage ? <p role="alert">{errorMessage}</p> : null}
       <section aria-label="messages">
         {session.messages.map((message) => (
-          <MessageBubble key={message.id} message={message} />
+          <MessageBubble
+            key={message.id}
+            message={message}
+            evaluation={message.runId ? session.evaluationByRunId[message.runId] ?? null : null}
+          />
         ))}
       </section>
       <PlanTimeline plan={session.activePlan} />

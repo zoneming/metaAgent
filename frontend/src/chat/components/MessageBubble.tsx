@@ -1,13 +1,15 @@
 import React, { useState } from "react";
 
-import type { ChatMessage } from "../useChatSession";
+import type { ChatMessage, RunEvaluation } from "../useChatSession";
 import { MessageMarkdown } from "../../markdown/MessageMarkdown";
+import { ScoreBadge } from "./ScoreBadge";
 
 type MessageBubbleProps = {
   message: ChatMessage;
+  evaluation?: RunEvaluation | null;
 };
 
-export function MessageBubble({ message }: MessageBubbleProps): React.JSX.Element {
+export function MessageBubble({ message, evaluation = null }: MessageBubbleProps): React.JSX.Element {
   const [copyState, setCopyState] = useState<"idle" | "success" | "error">("idle");
 
   const isAssistant = message.role === "assistant";
@@ -19,6 +21,7 @@ export function MessageBubble({ message }: MessageBubbleProps): React.JSX.Elemen
     <article>
       <strong>{message.role}:</strong>
       {isAssistant ? <MessageMarkdown content={message.content} /> : <p>{message.content}</p>}
+      {isAssistant && evaluation ? <ScoreBadge evaluation={evaluation} /> : null}
       {isAssistant ? (
         <button
           type="button"

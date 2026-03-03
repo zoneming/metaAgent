@@ -38,6 +38,19 @@ export type ServerEvent =
       status: "queued" | "running" | "completed" | "failed";
       v?: string;
     }
+  | {
+      type: "evaluation_completed";
+      run_id: string;
+      conversation_id: string;
+      available: boolean;
+      score?: number | null;
+      confidence?: number | null;
+      band: "strong" | "adequate" | "weak" | "unavailable";
+      rationale: string;
+      subscores?: Record<string, number>;
+      error_code?: string | null;
+      v?: string;
+    }
   | { type: "error"; message: string; run_id?: string | null; conversation_id?: string | null; v?: string };
 
 export type EventHandler = (event: ServerEvent) => void;

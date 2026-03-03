@@ -430,4 +430,54 @@ describe("useChatSession", () => {
       });
     });
   });
+
+  it("stores evaluation_completed by run id for scored and unavailable outcomes", async () => {
+    const transport = new MockTransport();
+    const { result } = renderHook(() => useChatSession(transport));
+
+    act(() => {
+      transport.emit({ type: "conversation", conversation_id: "conv-eval" });
+      transport.emit({ type: "ack", run_id: "run-a", conversation_id: "conv-eval" });
+      transport.emit({ type: "ack", run_id: "run-b", conversation_id: "conv-eval" });
+      transport.emit({
+        type: "evaluation_completed",
+        run_id: "run-a",
+        conversation_id: "conv-eval",
+        available: true,
+        score: 0.82,
+        confidence: 0.91,
+        band: "strong",
+        rationale: "Strong answer",
+        subscores: { accuracy: 0.85 }
+      });
+      transport.emit({
+        type: "evaluation_completed",
+        run_id: "run-b",
+        conversation_id: "conv-eval",
+        available: false,
+        score: null,
+        confidence: null,
+        band: "unavailable",
+        rationale: "Evaluation unavailable",
+        subscores: {},
+        error_code: "evaluation_unavailable"
+      });
+    });
+
+    await waitFor(() => {
+      expect(result.current.evaluationByRunId["run-a"]).toMatchObject({
+        available: true,
+        score: 0.82,
+        confidence: 0.91,
+        band: "strong"
+      });
+      expect(result.current.evaluationByRunId["run-b"]).toMatchObject({
+        available: false,
+        score: null,
+        confidence: null,
+        band: "unavailable",
+        errorCode: "evaluation_unavailable"
+      });
+    });
+  });
 });

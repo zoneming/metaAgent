@@ -32,6 +32,18 @@ export type RunStepStatus = {
   status: PlanStepStatus;
 };
 
+export type RunEvaluation = {
+  runId: string;
+  conversationId: string;
+  available: boolean;
+  score: number | null;
+  confidence: number | null;
+  band: "strong" | "adequate" | "weak" | "unavailable";
+  rationale: string;
+  subscores: Record<string, number>;
+  errorCode?: string | null;
+};
+
 export type DocumentUploadEntry = {
   documentId: string;
   filename: string;
@@ -56,6 +68,7 @@ export type ChatSessionState = {
   activeRunId: string | null;
   activePlan: RunPlan | null;
   stepStatusById: Record<string, RunStepStatus>;
+  evaluationByRunId: Record<string, RunEvaluation>;
   send: (text: string) => void;
   stop: () => void;
   newConversation: () => void;
@@ -75,6 +88,7 @@ type SessionStore = {
   activeRunId: string | null;
   planByRunId: Record<string, RunPlan>;
   stepStatusByRunId: Record<string, Record<string, RunStepStatus>>;
+  evaluationByRunId: Record<string, RunEvaluation>;
 };
 
 const ACTIVE_CONVERSATION_STORAGE_KEY = "metaAgent.chat.activeConversationId";
@@ -151,7 +165,8 @@ function hydrateInitialState(): SessionStore {
       isStreaming: false,
       activeRunId: null,
       planByRunId: {},
-      stepStatusByRunId: {}
+      stepStatusByRunId: {},
+      evaluationByRunId: {}
     };
   }
   const persisted = loadConversation(conversationId);
@@ -162,7 +177,8 @@ function hydrateInitialState(): SessionStore {
     isStreaming: false,
     activeRunId: null,
     planByRunId: {},
-    stepStatusByRunId: {}
+    stepStatusByRunId: {},
+    evaluationByRunId: {}
   };
 }
 
@@ -236,7 +252,8 @@ export function useChatSession(
             isStreaming: isSameConversation ? previous.isStreaming : false,
             activeRunId: isSameConversation ? previous.activeRunId : null,
             planByRunId: isSameConversation ? previous.planByRunId : {},
-            stepStatusByRunId: isSameConversation ? previous.stepStatusByRunId : {}
+            stepStatusByRunId: isSameConversation ? previous.stepStatusByRunId : {},
+            evaluationByRunId: isSameConversation ? previous.evaluationByRunId : {}
           };
         }
 
@@ -342,6 +359,27 @@ export function useChatSession(
           };
         }
 
+        if (event.type === "evaluation_completed") {
+          return {
+            ...previous,
+            conversationId: event.conversation_id,
+            evaluationByRunId: {
+              ...previous.evaluationByRunId,
+              [event.run_id]: {
+                runId: event.run_id,
+                conversationId: event.conversation_id,
+                available: event.available,
+                score: event.score ?? null,
+                confidence: event.confidence ?? null,
+                band: event.band,
+                rationale: event.rationale,
+                subscores: event.subscores ?? {},
+                errorCode: event.error_code ?? null
+              }
+            }
+          };
+        }
+
         if (event.type === "token") {
           let didAppend = false;
           const nextMessages = previous.messages.map((message) => {
@@ -439,16 +477,17 @@ export function useChatSession(
       const nextConversationId = createId("conv");
       safeStorageSet(ACTIVE_CONVERSATION_STORAGE_KEY, nextConversationId);
       transport.newConversation();
-      return {
-        conversationId: nextConversationId,
-        messages: [],
-        uploadsById: {},
-        isStreaming: false,
-        activeRunId: null,
-        planByRunId: {},
-        stepStatusByRunId: {}
-      };
-    });
+        return {
+          conversationId: nextConversationId,
+          messages: [],
+          uploadsById: {},
+          isStreaming: false,
+          activeRunId: null,
+          planByRunId: {},
+          stepStatusByRunId: {},
+          evaluationByRunId: {}
+        };
+      });
   }, [transport]);
 
   const attachFile = useCallback(
@@ -543,6 +582,7 @@ export function useChatSession(
     activeRunId: state.activeRunId,
     activePlan: state.activeRunId ? state.planByRunId[state.activeRunId] ?? null : null,
     stepStatusById: state.activeRunId ? state.stepStatusByRunId[state.activeRunId] ?? {} : {},
+    evaluationByRunId: state.evaluationByRunId,
     send,
     stop,
     newConversation,

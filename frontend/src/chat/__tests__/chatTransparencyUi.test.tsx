@@ -108,4 +108,60 @@ describe("chat transparency ui", () => {
       expect(screen.queryByRole("region", { name: "run progress" })).toBeNull();
     });
   });
+
+  it("renders score badge on matching assistant message after evaluation completion", async () => {
+    const transport = new MockTransport();
+    render(<ChatApp transport={transport} />);
+
+    act(() => {
+      transport.emit({ type: "conversation", conversation_id: "conv-4" });
+      transport.emit({ type: "ack", run_id: "run-4", conversation_id: "conv-4" });
+      transport.emit({ type: "token", run_id: "run-4", conversation_id: "conv-4", token: "Answer" });
+      transport.emit({
+        type: "evaluation_completed",
+        run_id: "run-4",
+        conversation_id: "conv-4",
+        available: true,
+        score: 0.78,
+        confidence: 0.67,
+        band: "adequate",
+        rationale: "Adequate",
+        subscores: { grounding: 0.72 }
+      });
+      transport.emit({ type: "done", run_id: "run-4", conversation_id: "conv-4" });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("score-badge").textContent).toContain("Score: 78%");
+      expect(screen.getByTestId("score-badge").textContent).toContain("Confidence: 67%");
+    });
+  });
+
+  it("renders unavailable score badge state when evaluation is unavailable", async () => {
+    const transport = new MockTransport();
+    render(<ChatApp transport={transport} />);
+
+    act(() => {
+      transport.emit({ type: "conversation", conversation_id: "conv-5" });
+      transport.emit({ type: "ack", run_id: "run-5", conversation_id: "conv-5" });
+      transport.emit({ type: "token", run_id: "run-5", conversation_id: "conv-5", token: "Answer" });
+      transport.emit({
+        type: "evaluation_completed",
+        run_id: "run-5",
+        conversation_id: "conv-5",
+        available: false,
+        score: null,
+        confidence: null,
+        band: "unavailable",
+        rationale: "Unavailable",
+        subscores: {},
+        error_code: "evaluation_unavailable"
+      });
+      transport.emit({ type: "done", run_id: "run-5", conversation_id: "conv-5" });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId("score-badge-unavailable").textContent).toContain("unavailable");
+    });
+  });
 });
