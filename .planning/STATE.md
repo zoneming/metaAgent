@@ -3,12 +3,12 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: unknown
-last_updated: "2026-03-03T01:49:24.262Z"
+last_updated: "2026-03-03T11:24:00.000Z"
 progress:
   total_phases: 3
   completed_phases: 2
   total_plans: 15
-  completed_plans: 12
+  completed_plans: 13
 ---
 
 # Project State
@@ -23,11 +23,11 @@ See: .planning/PROJECT.md (updated 2026-03-01)
 ## Current Position
 
 Phase: 3 of 6 (Transparency and Evaluation)
-Plan: 2 of 5 in current phase
+Plan: 3 of 5 in current phase
 Status: In Progress (Phase 3)
-Last activity: 2026-03-03 -- Completed 03-02 plan execution (frontend timeline/progress transparency UI)
+Last activity: 2026-03-03 -- Completed 03-03 plan execution (critic contracts, evaluator, and non-fatal service integration)
 
-Progress: [████████░░] 80%
+Progress: [█████████░] 87%
 
 ## Performance Metrics
 
@@ -59,6 +59,7 @@ Progress: [████████░░] 80%
 | Phase 02-knowledge-layer P04 | 7m | 3 tasks | 9 files |
 | Phase 03-transparency-and-evaluation P01 | 2m | 1 tasks | 5 files |
 | Phase 03-transparency-and-evaluation P02 | 3m | 2 tasks | 7 files |
+| Phase 03-transparency-and-evaluation P03 | 18m | 2 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -99,6 +100,8 @@ Recent decisions affecting current work:
 - [Phase 03-transparency-and-evaluation]: Emit plan_step_status updates from executor callbacks with stable step_id and agent_role metadata.
 - [Phase 03-transparency-and-evaluation]: Keep transparency state run-scoped by run_id and expose active run projections in frontend reducer/UI.
 - [Phase 03-transparency-and-evaluation]: Compose timeline and progress as additive ChatApp sections to preserve legacy chat message rendering behavior.
+- [Phase 03-transparency-and-evaluation]: Route critic evaluation through explicit `for_critic()` model selection, with executor-model fallback when critic model is unset.
+- [Phase 03-transparency-and-evaluation]: Execute critic evaluation as best-effort post-run logic that never blocks assistant completion lifecycle.
 
 ### Pending Todos
 
@@ -113,5 +116,5 @@ None yet.
 ## Session Continuity
 
 Last session: 2026-03-03
-Stopped at: Completed 03-02-PLAN.md
+Stopped at: Completed 03-03-PLAN.md
 Resume file: None

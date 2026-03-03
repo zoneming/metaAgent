@@ -70,7 +70,7 @@ Plans:
 Plans:
 - [x] 03-01-PLAN.md: Transparency backend contracts + ordered emissions (plan snapshot and step-status events)
 - [x] 03-02-PLAN.md: Transparency frontend timeline/progress UI (run-scoped reducers and agent labels)
-- [ ] 03-03-PLAN.md: Critic scoring core (contracts, evaluator, non-fatal service integration)
+- [x] 03-03-PLAN.md: Critic scoring core (contracts, evaluator, non-fatal service integration)
 - [ ] 03-04-PLAN.md: Evaluation persistence + websocket publication (durable run records and completion events)
 - [ ] 03-05-PLAN.md: Frontend score visibility wiring (evaluation state mapping and score badges)
 
@@ -127,7 +127,7 @@ Note: Phase 5 (Sandbox and Output) can begin after Phase 2 if parallelizing with
 |-------|----------------|--------|-----------|
 | 1. Foundation and Chat Pipeline | 6/6 | Complete | 2026-03-02 |
 | 2. Knowledge Layer | 4/4 | Complete | 2026-03-02 |
-| 3. Transparency and Evaluation | 2/5 | In Progress | - |
+| 3. Transparency and Evaluation | 3/5 | In Progress | - |
 | 4. Self-Evolution Engine | 0/2 | Not started | - |
 | 5. Sandbox and Output | 0/2 | Not started | - |
 | 6. Polish and Hardening | 0/2 | Not started | - |
