@@ -14,7 +14,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 1: Foundation and Chat Pipeline** - End-to-end chat with classify-plan-execute agent pipeline
 - [x] **Phase 2: Knowledge Layer** - Document upload, RAG retrieval, and web search with citations
-- [ ] **Phase 3: Transparency and Evaluation** - Agent visibility HUD and critic-based quality scoring
+- [x] **Phase 3: Transparency and Evaluation** - Agent visibility HUD and critic-based quality scoring
 - [ ] **Phase 4: Self-Evolution Engine** - Strategy adaptation, user feedback loop, and improvement indicators
 - [ ] **Phase 5: Sandbox and Output** - Sandboxed code execution, structured output, and PDF export
 - [ ] **Phase 6: Polish and Hardening** - Edge cases, performance, and production readiness
@@ -71,8 +71,8 @@ Plans:
 - [x] 03-01-PLAN.md: Transparency backend contracts + ordered emissions (plan snapshot and step-status events)
 - [x] 03-02-PLAN.md: Transparency frontend timeline/progress UI (run-scoped reducers and agent labels)
 - [x] 03-03-PLAN.md: Critic scoring core (contracts, evaluator, non-fatal service integration)
-- [ ] 03-04-PLAN.md: Evaluation persistence + websocket publication (durable run records and completion events)
-- [ ] 03-05-PLAN.md: Frontend score visibility wiring (evaluation state mapping and score badges)
+- [x] 03-04-PLAN.md: Evaluation persistence + websocket publication (durable run records and completion events)
+- [x] 03-05-PLAN.md: Frontend score visibility wiring (evaluation state mapping and score badges)
 
 ### Phase 4: Self-Evolution Engine
 **Goal**: System visibly gets smarter over time by adapting strategies based on evaluation scores and user feedback
@@ -127,7 +127,7 @@ Note: Phase 5 (Sandbox and Output) can begin after Phase 2 if parallelizing with
 |-------|----------------|--------|-----------|
 | 1. Foundation and Chat Pipeline | 6/6 | Complete | 2026-03-02 |
 | 2. Knowledge Layer | 4/4 | Complete | 2026-03-02 |
-| 3. Transparency and Evaluation | 3/5 | In Progress | - |
+| 3. Transparency and Evaluation | 5/5 | Complete | 2026-03-03 |
 | 4. Self-Evolution Engine | 0/2 | Not started | - |
 | 5. Sandbox and Output | 0/2 | Not started | - |
 | 6. Polish and Hardening | 0/2 | Not started | - |

@@ -44,8 +44,8 @@
 
 ### Self-Evolution
 
-- [ ] **EVOL-01**: Critic agent evaluates output quality after each task and assigns a score
-- [ ] **EVOL-02**: Quality/confidence score is visible to the user per response
+- [x] **EVOL-01**: Critic agent evaluates output quality after each task and assigns a score
+- [x] **EVOL-02**: Quality/confidence score is visible to the user per response
 - [ ] **EVOL-03**: Strategy manager adjusts policies (retrieval depth, model selection, verification steps) when scores trend low
 - [ ] **EVOL-04**: System shows "getting smarter" indicators to the user when strategies are updated
 - [ ] **EVOL-05**: User can provide corrections ("that source is unreliable") that influence future behavior
@@ -146,8 +146,8 @@
 | TRANS-01 | Phase 3 | Complete |
 | TRANS-02 | Phase 3 | Complete |
 | TRANS-03 | Phase 3 | Complete |
-| EVOL-01 | Phase 3 | Pending |
-| EVOL-02 | Phase 3 | Pending |
+| EVOL-01 | Phase 3 | Complete |
+| EVOL-02 | Phase 3 | Complete |
 | EVOL-03 | Phase 4 | Pending |
 | EVOL-04 | Phase 4 | Pending |
 | EVOL-05 | Phase 4 | Pending |
