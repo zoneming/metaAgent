@@ -34,7 +34,7 @@
 - [x] **AGENT-03**: Execution engine runs plan steps through appropriate agents (RAG, web search, worker)
 - [x] **AGENT-04**: Permission-aware tool router gates all tool access — no tool directly accessible to LLM
 - [x] **AGENT-05**: Multi-model support — different LLMs for different agents/tasks
-- [ ] **AGENT-06**: Sandboxed code execution via Docker (network-isolated, memory-limited, auto-destroyed)
+- [x] **AGENT-06**: Sandboxed code execution via Docker (network-isolated, memory-limited, auto-destroyed)
 
 ### Agent Transparency
 
@@ -54,7 +54,7 @@
 
 - [ ] **OUT-01**: System generates structured comparative analysis tables when appropriate
 - [ ] **OUT-02**: User can export a research conversation as a PDF report
-- [ ] **OUT-03**: System can execute calculations in sandbox and return results (user never sees code)
+- [x] **OUT-03**: System can execute calculations in sandbox and return results (user never sees code)
 
 ### Error Handling
 
@@ -142,7 +142,7 @@
 | AGENT-03 | Phase 1 | Complete |
 | AGENT-04 | Phase 1 | Complete |
 | AGENT-05 | Phase 1 | Complete |
-| AGENT-06 | Phase 5 | Pending |
+| AGENT-06 | Phase 5 | Complete |
 | TRANS-01 | Phase 3 | Complete |
 | TRANS-02 | Phase 3 | Complete |
 | TRANS-03 | Phase 3 | Complete |
@@ -153,7 +153,7 @@
 | EVOL-05 | Phase 4 | Complete |
 | OUT-01 | Phase 5 | Pending |
 | OUT-02 | Phase 5 | Pending |
-| OUT-03 | Phase 5 | Pending |
+| OUT-03 | Phase 5 | Complete |
 | ERR-01 | Phase 1 | Complete |
 | ERR-02 | Phase 1 | Complete |
 | ERR-03 | Phase 1 | Complete |
