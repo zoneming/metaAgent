@@ -61,3 +61,37 @@ CREATE TABLE IF NOT EXISTS run_evaluations (
 
 CREATE INDEX IF NOT EXISTS idx_run_evaluations_conversation
     ON run_evaluations(conversation_id, created_at);
+
+CREATE TABLE IF NOT EXISTS strategy_versions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    conversation_id TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    retrieval_depth INTEGER NOT NULL,
+    executor_model TEXT NOT NULL,
+    critic_model TEXT,
+    verification_level TEXT NOT NULL CHECK (verification_level IN ('minimal', 'standard', 'strict')),
+    rationale TEXT NOT NULL,
+    effective_at TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY(conversation_id) REFERENCES conversations(conversation_id) ON DELETE CASCADE,
+    UNIQUE(conversation_id, version)
+);
+
+CREATE INDEX IF NOT EXISTS idx_strategy_versions_latest
+    ON strategy_versions(conversation_id, version DESC);
+
+CREATE TABLE IF NOT EXISTS strategy_updates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    conversation_id TEXT NOT NULL,
+    from_version INTEGER NOT NULL,
+    to_version INTEGER NOT NULL,
+    trigger_window_size INTEGER NOT NULL,
+    trigger_ewma REAL NOT NULL,
+    changed_fields_json TEXT NOT NULL,
+    rationale TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY(conversation_id) REFERENCES conversations(conversation_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_strategy_updates_recent
+    ON strategy_updates(conversation_id, id DESC);

@@ -8,6 +8,7 @@ from uuid import uuid4
 from backend.db.connection import create_sqlite_connection
 from backend.evaluation.contracts import CriticBand, CriticEvaluation
 from backend.knowledge.models import ConversationDocument
+from backend.strategy.contracts import RunQualityPoint, StrategySnapshot, StrategyUpdateRecord
 
 
 class ChatRepository:
@@ -120,6 +121,274 @@ class ChatRepository:
             subscores=json.loads(str(row["subscores_json"] or "{}")),
             error_code=row["error_code"],
         )
+
+    def list_recent_quality_window(self, conversation_id: str, limit: int) -> list[RunQualityPoint]:
+        with self._lock:
+            rows = self._connection.execute(
+                """
+                SELECT run_id, score, available, created_at, rowid
+                FROM (
+                    SELECT run_id, score, available, created_at, rowid
+                    FROM run_evaluations
+                    WHERE conversation_id = ? AND available = 1 AND score IS NOT NULL
+                    ORDER BY rowid DESC
+                    LIMIT ?
+                ) recent
+                ORDER BY rowid ASC
+                """,
+                (conversation_id, limit),
+            ).fetchall()
+
+        return [
+            RunQualityPoint(
+                run_id=str(row["run_id"]),
+                score=float(row["score"]),
+                available=bool(row["available"]),
+                created_at=str(row["created_at"]),
+            )
+            for row in rows
+        ]
+
+    def count_recent_quality_points(self, conversation_id: str) -> int:
+        with self._lock:
+            row = self._connection.execute(
+                """
+                SELECT COUNT(*) AS count
+                FROM run_evaluations
+                WHERE conversation_id = ? AND available = 1 AND score IS NOT NULL
+                """,
+                (conversation_id,),
+            ).fetchone()
+        return int(row["count"]) if row is not None else 0
+
+    def create_strategy_version(self, snapshot: StrategySnapshot) -> StrategySnapshot:
+        with self._lock, self._connection:
+            self._ensure_conversation(snapshot.conversation_id)
+            self._connection.execute(
+                """
+                INSERT INTO strategy_versions(
+                    conversation_id,
+                    version,
+                    retrieval_depth,
+                    executor_model,
+                    critic_model,
+                    verification_level,
+                    rationale,
+                    effective_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    snapshot.conversation_id,
+                    snapshot.version,
+                    snapshot.retrieval_depth,
+                    snapshot.executor_model,
+                    snapshot.critic_model,
+                    snapshot.verification_level,
+                    snapshot.rationale,
+                    snapshot.effective_at,
+                ),
+            )
+            row = self._connection.execute(
+                """
+                SELECT
+                    conversation_id,
+                    version,
+                    retrieval_depth,
+                    executor_model,
+                    critic_model,
+                    verification_level,
+                    rationale,
+                    effective_at,
+                    created_at
+                FROM strategy_versions
+                WHERE conversation_id = ? AND version = ?
+                """,
+                (snapshot.conversation_id, snapshot.version),
+            ).fetchone()
+
+        if row is None:
+            raise RuntimeError("Failed to persist strategy version")
+
+        return StrategySnapshot(
+            conversation_id=str(row["conversation_id"]),
+            version=int(row["version"]),
+            retrieval_depth=int(row["retrieval_depth"]),
+            executor_model=str(row["executor_model"]),
+            critic_model=row["critic_model"],
+            verification_level=str(row["verification_level"]),
+            rationale=str(row["rationale"]),
+            effective_at=str(row["effective_at"]),
+            created_at=str(row["created_at"]),
+        )
+
+    def get_latest_strategy(self, conversation_id: str) -> StrategySnapshot | None:
+        with self._lock:
+            row = self._connection.execute(
+                """
+                SELECT
+                    conversation_id,
+                    version,
+                    retrieval_depth,
+                    executor_model,
+                    critic_model,
+                    verification_level,
+                    rationale,
+                    effective_at,
+                    created_at
+                FROM strategy_versions
+                WHERE conversation_id = ?
+                ORDER BY version DESC
+                LIMIT 1
+                """,
+                (conversation_id,),
+            ).fetchone()
+
+        if row is None:
+            return None
+
+        return StrategySnapshot(
+            conversation_id=str(row["conversation_id"]),
+            version=int(row["version"]),
+            retrieval_depth=int(row["retrieval_depth"]),
+            executor_model=str(row["executor_model"]),
+            critic_model=row["critic_model"],
+            verification_level=str(row["verification_level"]),
+            rationale=str(row["rationale"]),
+            effective_at=str(row["effective_at"]),
+            created_at=str(row["created_at"]),
+        )
+
+    def list_strategy_versions(self, conversation_id: str, limit: int = 20) -> list[StrategySnapshot]:
+        with self._lock:
+            rows = self._connection.execute(
+                """
+                SELECT
+                    conversation_id,
+                    version,
+                    retrieval_depth,
+                    executor_model,
+                    critic_model,
+                    verification_level,
+                    rationale,
+                    effective_at,
+                    created_at
+                FROM strategy_versions
+                WHERE conversation_id = ?
+                ORDER BY version ASC
+                LIMIT ?
+                """,
+                (conversation_id, limit),
+            ).fetchall()
+
+        return [
+            StrategySnapshot(
+                conversation_id=str(row["conversation_id"]),
+                version=int(row["version"]),
+                retrieval_depth=int(row["retrieval_depth"]),
+                executor_model=str(row["executor_model"]),
+                critic_model=row["critic_model"],
+                verification_level=str(row["verification_level"]),
+                rationale=str(row["rationale"]),
+                effective_at=str(row["effective_at"]),
+                created_at=str(row["created_at"]),
+            )
+            for row in rows
+        ]
+
+    def append_strategy_update(self, update: StrategyUpdateRecord) -> StrategyUpdateRecord:
+        with self._lock, self._connection:
+            self._ensure_conversation(update.conversation_id)
+            self._connection.execute(
+                """
+                INSERT INTO strategy_updates(
+                    conversation_id,
+                    from_version,
+                    to_version,
+                    trigger_window_size,
+                    trigger_ewma,
+                    changed_fields_json,
+                    rationale,
+                    created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))
+                """,
+                (
+                    update.conversation_id,
+                    update.from_version,
+                    update.to_version,
+                    update.trigger_window_size,
+                    update.trigger_ewma,
+                    json.dumps([entry.model_dump(mode="json") for entry in update.changed_fields], sort_keys=True),
+                    update.rationale,
+                    update.created_at,
+                ),
+            )
+            row = self._connection.execute(
+                """
+                SELECT
+                    conversation_id,
+                    from_version,
+                    to_version,
+                    trigger_window_size,
+                    trigger_ewma,
+                    changed_fields_json,
+                    rationale,
+                    created_at
+                FROM strategy_updates
+                WHERE conversation_id = ?
+                ORDER BY id DESC
+                LIMIT 1
+                """,
+                (update.conversation_id,),
+            ).fetchone()
+
+        if row is None:
+            raise RuntimeError("Failed to persist strategy update")
+
+        return StrategyUpdateRecord(
+            conversation_id=str(row["conversation_id"]),
+            from_version=int(row["from_version"]),
+            to_version=int(row["to_version"]),
+            trigger_window_size=int(row["trigger_window_size"]),
+            trigger_ewma=float(row["trigger_ewma"]),
+            changed_fields=json.loads(str(row["changed_fields_json"])),
+            rationale=str(row["rationale"]),
+            created_at=str(row["created_at"]),
+        )
+
+    def list_strategy_updates(self, conversation_id: str, limit: int = 20) -> list[StrategyUpdateRecord]:
+        with self._lock:
+            rows = self._connection.execute(
+                """
+                SELECT
+                    conversation_id,
+                    from_version,
+                    to_version,
+                    trigger_window_size,
+                    trigger_ewma,
+                    changed_fields_json,
+                    rationale,
+                    created_at
+                FROM strategy_updates
+                WHERE conversation_id = ?
+                ORDER BY id DESC
+                LIMIT ?
+                """,
+                (conversation_id, limit),
+            ).fetchall()
+
+        return [
+            StrategyUpdateRecord(
+                conversation_id=str(row["conversation_id"]),
+                from_version=int(row["from_version"]),
+                to_version=int(row["to_version"]),
+                trigger_window_size=int(row["trigger_window_size"]),
+                trigger_ewma=float(row["trigger_ewma"]),
+                changed_fields=json.loads(str(row["changed_fields_json"])),
+                rationale=str(row["rationale"]),
+                created_at=str(row["created_at"]),
+            )
+            for row in rows
+        ]
 
     def list_messages(self, conversation_id: str) -> list[dict[str, object]]:
         with self._lock:
