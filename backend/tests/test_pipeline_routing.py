@@ -497,3 +497,88 @@ def test_chat_service_continues_when_critic_raises():
 
         assert result == "Echo: hello"
         assert emitted[-1].type == "done"
+
+
+def test_strategy_override_is_projected_into_planner_prompt():
+    policy = PipelineStageModelPolicy(
+        classifier_model="classify-model",
+        planner_model="planner-model",
+        executor_model="executor-model",
+    )
+    llm_client = FakeLLMClient(
+        responses=[
+            {
+                "steps": [
+                    {
+                        "step_id": "step-1",
+                        "agent_role": "assistant",
+                        "goal": "answer",
+                        "tool_hints": [],
+                    }
+                ]
+            }
+        ]
+    )
+    planner = TaskPlanner(llm_client=llm_client, model_policy=policy)
+    classification = TaskClassification(task_type=TaskType.RESEARCH, confidence=0.9)
+
+    _ = planner.plan(
+        "Need a grounded answer",
+        classification,
+        retrieval_depth_override=5,
+        verification_level_override="strict",
+    )
+
+    prompt = llm_client.calls[0]["prompt"].lower()
+    assert "retrieval depth: 5" in prompt
+    assert "verification level: strict" in prompt
+
+
+def test_strategy_fallback_passes_empty_runtime_overrides_when_snapshot_missing():
+    class _CaptureRuntime:
+        def __init__(self):
+            self.calls = []
+
+        def execute_stream(
+            self,
+            *,
+            user_request,
+            context_messages=None,
+            emit_tokens=True,
+            strategy_overrides,
+        ):
+            self.calls.append(strategy_overrides)
+            return [], "Echo: hi"
+
+    with TemporaryDirectory() as temp_dir:
+        db_path = str(Path(temp_dir) / "chat.db")
+        repository = ChatRepository(db_path=db_path)
+        conversation_id = repository.create_conversation("conv-a")
+        repository.append_message(conversation_id, "user", "hi", "run-user")
+        runtime = _CaptureRuntime()
+        service = ChatService(
+            repository=repository,
+            pipeline_runtime=runtime,
+            critic_evaluator=_RecordingCritic(),
+        )
+
+        emitted = []
+
+        async def emit(event):
+            emitted.append(event)
+
+        result = asyncio.run(
+            service.run_message(
+                run_id="run-strategy-fallback",
+                conversation_id=conversation_id,
+                content="hi",
+                emit=emit,
+            )
+        )
+
+        assert result == "Echo: hi"
+        assert len(runtime.calls) == 1
+        overrides = runtime.calls[0]
+        assert overrides.strategy_version is None
+        assert overrides.retrieval_depth is None
+        assert overrides.verification_level is None
