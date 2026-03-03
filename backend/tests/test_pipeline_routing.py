@@ -10,6 +10,11 @@ from backend.knowledge.retrieve import EvidenceRecord, retrieve_document_evidenc
 from backend.knowledge.web_search import TavilyWebSearchAdapter
 from backend.evaluation.critic import CriticEvaluator
 from backend.evaluation.contracts import CriticBand, CriticEvaluation
+from backend.agents.registry import (
+    SANDBOX_EXEC_TOOL,
+    build_default_tool_handlers,
+    build_default_tool_permissions,
+)
 from backend.pipeline.runtime import RuntimeStreamEvent
 from backend.pipeline.executor import PipelineExecutor
 from backend.pipeline.classifier import TaskClassifier
@@ -161,6 +166,34 @@ def test_tool_router_blocks_unauthorized_tool():
     assert "not permitted" in failed_step.error.lower()
 
 
+def test_default_permissions_include_sandbox_for_assistant_and_research():
+    permissions = build_default_tool_permissions()
+
+    assert SANDBOX_EXEC_TOOL in permissions["assistant"]
+    assert SANDBOX_EXEC_TOOL in permissions["research"]
+    assert SANDBOX_EXEC_TOOL not in permissions.get("ops", set())
+
+
+def test_default_handlers_wire_sandbox_executor_handler():
+    class _FakeSandboxExecutor:
+        def execute(self, request):
+            assert request.expression == "2+2"
+            return {
+                "ok": True,
+                "result": "4",
+                "execution_code": "print(2+2)",
+                "trace": "traceback",
+            }
+
+    handlers = build_default_tool_handlers(sandbox_executor=_FakeSandboxExecutor())
+    payload = handlers[SANDBOX_EXEC_TOOL]({"expression": "2+2"}, {"step_id": "step-1"})
+
+    assert payload["ok"] is True
+    assert payload["result"] == "4"
+    assert "execution_code" not in payload
+    assert "trace" not in payload
+
+
 def test_planner_repair_attempt_produces_valid_plan():
     policy = PipelineStageModelPolicy(
         classifier_model="classify-model",
@@ -237,6 +270,44 @@ def test_executor_dispatch_order_and_model_policy_selection():
     assert result.success is True
     assert [entry[0] for entry in calls] == ["step-1", "step-2"]
     assert all(model == "executor-model" for _, model in calls)
+
+
+def test_executor_strips_internal_execution_fields_from_output():
+    def assistant_agent(**_kwargs):
+        return {
+            "assistant_response": "Result is 4",
+            "sandbox": {
+                "ok": True,
+                "result": "4",
+                "execution_code": "print(4)",
+                "trace": "internal trace",
+            },
+            "internal_command": "docker run ...",
+        }
+
+    executor = PipelineExecutor(
+        registry={"assistant": assistant_agent},
+        tool_router=ToolRouter(tool_handlers={}, permissions={}),
+    )
+    plan = ExecutionPlan(
+        steps=[
+            PlanStep(
+                step_id="step-1",
+                agent_role="assistant",
+                goal="Calculate",
+                tool_hints=[],
+            )
+        ]
+    )
+
+    result = executor.execute(user_request="2+2", plan=plan)
+
+    assert result.success is True
+    output = result.step_results[0].output or {}
+    assert output["assistant_response"] == "Result is 4"
+    assert "internal_command" not in output
+    assert "execution_code" not in output["sandbox"]
+    assert "trace" not in output["sandbox"]
 
 
 def test_planner_auto_adds_web_search_for_recency_intent():
