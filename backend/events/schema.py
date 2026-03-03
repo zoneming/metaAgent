@@ -62,6 +62,29 @@ class StepCompletedEvent(BaseEnvelope):
     step: str
 
 
+class PlanReadyStep(BaseModel):
+    step_id: str
+    agent_role: str
+    goal: str
+    tool_hints: list[str] = Field(default_factory=list)
+
+
+class PlanReadyEvent(BaseEnvelope):
+    type: Literal["plan_ready"] = "plan_ready"
+    run_id: str
+    conversation_id: str
+    steps: list[PlanReadyStep] = Field(default_factory=list)
+
+
+class PlanStepStatusEvent(BaseEnvelope):
+    type: Literal["plan_step_status"] = "plan_step_status"
+    run_id: str
+    conversation_id: str
+    step_id: str
+    agent_role: str
+    status: Literal["queued", "running", "completed", "failed"]
+
+
 class DoneEvent(BaseEnvelope):
     type: Literal["done"] = "done"
     run_id: str
@@ -106,6 +129,8 @@ ServerEvent = Union[
     StepStartedEvent,
     TokenEvent,
     StepCompletedEvent,
+    PlanReadyEvent,
+    PlanStepStatusEvent,
     DoneEvent,
     CancelledEvent,
     ErrorEvent,

@@ -38,11 +38,18 @@ class PipelineExecutor:
         self._tool_router = tool_router
         self._model_policy = model_policy
 
-    def execute(self, user_request: str, plan: ExecutionPlan) -> ExecutionResult:
+    def execute(
+        self,
+        user_request: str,
+        plan: ExecutionPlan,
+        on_step_status: Callable[[str, str, str], None] | None = None,
+    ) -> ExecutionResult:
         step_results: list[StepExecutionResult] = []
         executor_model = self._model_policy.for_executor().model_key if self._model_policy else None
 
         for step in plan.steps:
+            if on_step_status is not None:
+                on_step_status(step.step_id, step.agent_role, "running")
             try:
                 handler = self._registry.resolve(step.agent_role)
                 tools = StepToolInvoker(
@@ -65,6 +72,8 @@ class PipelineExecutor:
                         output=output,
                     )
                 )
+                if on_step_status is not None:
+                    on_step_status(step.step_id, step.agent_role, "completed")
             except (PermissionDeniedError, UnknownToolError, UnknownAgentRoleError) as exc:
                 step_results.append(
                     StepExecutionResult(
@@ -74,6 +83,8 @@ class PipelineExecutor:
                         error=str(exc),
                     )
                 )
+                if on_step_status is not None:
+                    on_step_status(step.step_id, step.agent_role, "failed")
                 return ExecutionResult(success=False, step_results=step_results)
 
         return ExecutionResult(success=True, step_results=step_results)

@@ -117,8 +117,13 @@ class ChatWebSocketTests(unittest.TestCase):
 
             self.assertGreaterEqual(len(events), 4)
             self.assertEqual(events[0]["type"], "step_started")
-            self.assertEqual(events[-2]["type"], "step_completed")
             self.assertEqual(events[-1]["type"], "done")
+            lifecycle_events = [event for event in events if event["type"] == "step_completed"]
+            self.assertGreaterEqual(len(lifecycle_events), 1)
+            self.assertLess(
+                events.index(lifecycle_events[-1]),
+                len(events) - 1,
+            )
             token_events = [event for event in events if event["type"] == "token"]
             self.assertGreaterEqual(len(token_events), 1)
             self.assertEqual(

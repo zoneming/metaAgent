@@ -4,7 +4,15 @@ from collections.abc import Awaitable, Callable
 from typing import Protocol
 
 from backend.chat.repository import ChatRepository
-from backend.events.schema import DoneEvent, StepCompletedEvent, StepStartedEvent, TokenEvent
+from backend.events.schema import (
+    DoneEvent,
+    PlanReadyEvent,
+    PlanReadyStep,
+    PlanStepStatusEvent,
+    StepCompletedEvent,
+    StepStartedEvent,
+    TokenEvent,
+)
 from backend.knowledge.retrieve import EvidenceRecord
 from backend.pipeline.runtime import PipelineRuntime, RuntimeStreamEvent
 
@@ -126,6 +134,41 @@ class ChatService:
                     run_id=run_id,
                     conversation_id=conversation_id,
                     step=event.step,
+                )
+            )
+            return
+
+        if event.type == "plan_ready":
+            await emit(
+                PlanReadyEvent(
+                    run_id=run_id,
+                    conversation_id=conversation_id,
+                    steps=[
+                        PlanReadyStep(
+                            step_id=step.step_id,
+                            agent_role=step.agent_role,
+                            goal=step.goal,
+                            tool_hints=step.tool_hints,
+                        )
+                        for step in event.plan_steps or []
+                    ],
+                )
+            )
+            return
+
+        if (
+            event.type == "plan_step_status"
+            and event.step_id
+            and event.agent_role
+            and event.status is not None
+        ):
+            await emit(
+                PlanStepStatusEvent(
+                    run_id=run_id,
+                    conversation_id=conversation_id,
+                    step_id=event.step_id,
+                    agent_role=event.agent_role,
+                    status=event.status,
                 )
             )
             return

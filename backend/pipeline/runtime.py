@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Literal
 
 from backend.pipeline.classifier import TaskClassifier
+from backend.pipeline.contracts import PlanStep
 from backend.pipeline.executor import PipelineExecutor
 from backend.pipeline.planner import TaskPlanner
 
@@ -12,6 +14,10 @@ class RuntimeStreamEvent:
     type: str
     step: str | None = None
     token: str | None = None
+    plan_steps: list[PlanStep] | None = None
+    step_id: str | None = None
+    agent_role: str | None = None
+    status: Literal["queued", "running", "completed", "failed"] | None = None
 
 
 class PipelineRuntime:
@@ -44,9 +50,30 @@ class PipelineRuntime:
         events.append(RuntimeStreamEvent(type="step_started", step="plan"))
         plan = self._planner.plan(pipeline_request, classification)
         events.append(RuntimeStreamEvent(type="step_completed", step="plan"))
+        events.append(RuntimeStreamEvent(type="plan_ready", plan_steps=plan.steps))
+        for step in plan.steps:
+            events.append(
+                RuntimeStreamEvent(
+                    type="plan_step_status",
+                    step_id=step.step_id,
+                    agent_role=step.agent_role,
+                    status="queued",
+                )
+            )
 
         events.append(RuntimeStreamEvent(type="step_started", step="execute"))
-        result = self._executor.execute(pipeline_request, plan)
+        result = self._executor.execute(
+            pipeline_request,
+            plan,
+            on_step_status=lambda step_id, agent_role, status: events.append(
+                RuntimeStreamEvent(
+                    type="plan_step_status",
+                    step_id=step_id,
+                    agent_role=agent_role,
+                    status=status,
+                )
+            ),
+        )
         if not result.success:
             error = next((step.error for step in result.step_results if step.error), "Pipeline execution failed")
             raise RuntimeError(error)
