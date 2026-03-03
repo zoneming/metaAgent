@@ -48,7 +48,7 @@
 - [x] **EVOL-02**: Quality/confidence score is visible to the user per response
 - [x] **EVOL-03**: Strategy manager adjusts policies (retrieval depth, model selection, verification steps) when scores trend low
 - [ ] **EVOL-04**: System shows "getting smarter" indicators to the user when strategies are updated
-- [ ] **EVOL-05**: User can provide corrections ("that source is unreliable") that influence future behavior
+- [x] **EVOL-05**: User can provide corrections ("that source is unreliable") that influence future behavior
 
 ### Output & Export
 
@@ -150,7 +150,7 @@
 | EVOL-02 | Phase 3 | Complete |
 | EVOL-03 | Phase 4 | Complete |
 | EVOL-04 | Phase 4 | Pending |
-| EVOL-05 | Phase 4 | Pending |
+| EVOL-05 | Phase 4 | Complete |
 | OUT-01 | Phase 5 | Pending |
 | OUT-02 | Phase 5 | Pending |
 | OUT-03 | Phase 5 | Pending |
