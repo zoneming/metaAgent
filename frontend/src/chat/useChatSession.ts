@@ -9,6 +9,29 @@ export type ChatMessage = {
   runId?: string;
 };
 
+export type PlanStepStatus = "queued" | "running" | "completed" | "failed";
+
+export type RunPlanStep = {
+  stepId: string;
+  agentRole: string;
+  goal: string;
+  toolHints: string[];
+};
+
+export type RunPlan = {
+  runId: string;
+  conversationId: string;
+  steps: RunPlanStep[];
+};
+
+export type RunStepStatus = {
+  runId: string;
+  conversationId: string;
+  stepId: string;
+  agentRole: string;
+  status: PlanStepStatus;
+};
+
 export type DocumentUploadEntry = {
   documentId: string;
   filename: string;
@@ -31,6 +54,8 @@ export type ChatSessionState = {
   uploads: DocumentUploadEntry[];
   isStreaming: boolean;
   activeRunId: string | null;
+  activePlan: RunPlan | null;
+  stepStatusById: Record<string, RunStepStatus>;
   send: (text: string) => void;
   stop: () => void;
   newConversation: () => void;
@@ -48,6 +73,8 @@ type SessionStore = {
   uploadsById: Record<string, DocumentUploadEntry>;
   isStreaming: boolean;
   activeRunId: string | null;
+  planByRunId: Record<string, RunPlan>;
+  stepStatusByRunId: Record<string, Record<string, RunStepStatus>>;
 };
 
 const ACTIVE_CONVERSATION_STORAGE_KEY = "metaAgent.chat.activeConversationId";
@@ -122,7 +149,9 @@ function hydrateInitialState(): SessionStore {
       messages: [],
       uploadsById: {},
       isStreaming: false,
-      activeRunId: null
+      activeRunId: null,
+      planByRunId: {},
+      stepStatusByRunId: {}
     };
   }
   const persisted = loadConversation(conversationId);
@@ -131,7 +160,9 @@ function hydrateInitialState(): SessionStore {
     messages: persisted?.messages ?? [],
     uploadsById: {},
     isStreaming: false,
-    activeRunId: null
+    activeRunId: null,
+    planByRunId: {},
+    stepStatusByRunId: {}
   };
 }
 
@@ -196,11 +227,16 @@ export function useChatSession(
       setState((previous) => {
         if (event.type === "conversation") {
           const persisted = loadConversation(event.conversation_id);
+          const isSameConversation = previous.conversationId === event.conversation_id;
           return {
             ...previous,
             conversationId: event.conversation_id,
             messages: persisted?.messages ?? previous.messages,
-            uploadsById: previous.conversationId === event.conversation_id ? previous.uploadsById : {}
+            uploadsById: isSameConversation ? previous.uploadsById : {},
+            isStreaming: isSameConversation ? previous.isStreaming : false,
+            activeRunId: isSameConversation ? previous.activeRunId : null,
+            planByRunId: isSameConversation ? previous.planByRunId : {},
+            stepStatusByRunId: isSameConversation ? previous.stepStatusByRunId : {}
           };
         }
 
@@ -242,6 +278,47 @@ export function useChatSession(
                 ...existing,
                 status: "detached",
                 active: false
+              }
+            }
+          };
+        }
+
+        if (event.type === "plan_ready") {
+          return {
+            ...previous,
+            conversationId: event.conversation_id,
+            activeRunId: previous.activeRunId ?? event.run_id,
+            planByRunId: {
+              ...previous.planByRunId,
+              [event.run_id]: {
+                runId: event.run_id,
+                conversationId: event.conversation_id,
+                steps: event.steps.map((step) => ({
+                  stepId: step.step_id,
+                  agentRole: step.agent_role,
+                  goal: step.goal,
+                  toolHints: step.tool_hints
+                }))
+              }
+            }
+          };
+        }
+
+        if (event.type === "plan_step_status") {
+          return {
+            ...previous,
+            conversationId: event.conversation_id,
+            stepStatusByRunId: {
+              ...previous.stepStatusByRunId,
+              [event.run_id]: {
+                ...(previous.stepStatusByRunId[event.run_id] ?? {}),
+                [event.step_id]: {
+                  runId: event.run_id,
+                  conversationId: event.conversation_id,
+                  stepId: event.step_id,
+                  agentRole: event.agent_role,
+                  status: event.status
+                }
               }
             }
           };
@@ -367,7 +444,9 @@ export function useChatSession(
         messages: [],
         uploadsById: {},
         isStreaming: false,
-        activeRunId: null
+        activeRunId: null,
+        planByRunId: {},
+        stepStatusByRunId: {}
       };
     });
   }, [transport]);
@@ -462,6 +541,8 @@ export function useChatSession(
     uploads: Object.values(state.uploadsById),
     isStreaming: state.isStreaming,
     activeRunId: state.activeRunId,
+    activePlan: state.activeRunId ? state.planByRunId[state.activeRunId] ?? null : null,
+    stepStatusById: state.activeRunId ? state.stepStatusByRunId[state.activeRunId] ?? {} : {},
     send,
     stop,
     newConversation,

@@ -22,6 +22,22 @@ export type ServerEvent =
       filename: string;
       v?: string;
     }
+  | {
+      type: "plan_ready";
+      run_id: string;
+      conversation_id: string;
+      steps: Array<{ step_id: string; agent_role: string; goal: string; tool_hints: string[] }>;
+      v?: string;
+    }
+  | {
+      type: "plan_step_status";
+      run_id: string;
+      conversation_id: string;
+      step_id: string;
+      agent_role: string;
+      status: "queued" | "running" | "completed" | "failed";
+      v?: string;
+    }
   | { type: "error"; message: string; run_id?: string | null; conversation_id?: string | null; v?: string };
 
 export type EventHandler = (event: ServerEvent) => void;
