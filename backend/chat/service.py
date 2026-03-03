@@ -7,6 +7,7 @@ from backend.chat.repository import ChatRepository
 from backend.evaluation.contracts import CriticEvaluation
 from backend.events.schema import (
     DoneEvent,
+    EvaluationCompletedEvent,
     PlanReadyEvent,
     PlanReadyStep,
     PlanStepStatusEvent,
@@ -81,14 +82,17 @@ class ChatService:
             assistant_text = self._citation_formatter(assistant_text, evidence)
 
         if self._critic_evaluator is not None:
+            evaluation = CriticEvaluation.unavailable()
             try:
-                self._critic_evaluator.evaluate(
+                evaluation = self._critic_evaluator.evaluate(
                     user_request=content,
                     assistant_response=assistant_text,
                 )
             except Exception:
                 # Critic is best-effort and must never block the user-facing response path.
-                pass
+                evaluation = CriticEvaluation.unavailable()
+        else:
+            evaluation = CriticEvaluation.unavailable()
 
         for token in assistant_text.split():
             await emit(
@@ -98,6 +102,25 @@ class ChatService:
                     token=token,
                 )
             )
+
+        self._repository.append_run_evaluation(
+            conversation_id=conversation_id,
+            run_id=run_id,
+            evaluation=evaluation,
+        )
+        await emit(
+            EvaluationCompletedEvent(
+                run_id=run_id,
+                conversation_id=conversation_id,
+                available=evaluation.available,
+                score=evaluation.score,
+                confidence=evaluation.confidence,
+                band=evaluation.band.value,
+                rationale=evaluation.rationale,
+                subscores=evaluation.subscores,
+                error_code=evaluation.error_code,
+            )
+        )
 
         await emit(DoneEvent(run_id=run_id, conversation_id=conversation_id))
         self._repository.append_message(

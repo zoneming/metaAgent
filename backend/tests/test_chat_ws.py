@@ -5,7 +5,16 @@ from tempfile import TemporaryDirectory
 from fastapi.testclient import TestClient
 
 from backend.app.main import create_app
+from backend.evaluation.contracts import CriticBand, CriticEvaluation
 from backend.events.schema import SERVER_EVENT_ADAPTER
+
+
+class _FixedCriticEvaluator:
+    def __init__(self, evaluation: CriticEvaluation) -> None:
+        self._evaluation = evaluation
+
+    def evaluate(self, *, user_request: str, assistant_response: str) -> CriticEvaluation:
+        return self._evaluation
 
 
 class ChatWebSocketTests(unittest.TestCase):
@@ -87,6 +96,66 @@ class ChatWebSocketTests(unittest.TestCase):
             self.assertIn("queued", step_one_statuses)
             self.assertIn("running", step_one_statuses)
             self.assertIn("completed", step_one_statuses)
+
+    def test_evaluation_completed_event_is_emitted_before_done(self) -> None:
+        app = create_app(db_path=":memory:")
+
+        with TestClient(app).websocket_connect("/ws/chat") as ws:
+            initial = ws.receive_json(timeout=1.0)
+            self.assertEqual(initial["type"], "conversation")
+
+            ws.send_json({"type": "send", "content": "evaluate this"})
+            ack_event = ws.receive_json(timeout=1.0)
+            run_id = ack_event["run_id"]
+            conversation_id = ack_event["conversation_id"]
+
+            events = []
+            while True:
+                event = ws.receive_json(timeout=1.0)
+                SERVER_EVENT_ADAPTER.validate_python(event)
+                if event.get("run_id") == run_id:
+                    events.append(event)
+                if event["type"] == "done":
+                    break
+
+            event_types = [event["type"] for event in events]
+            self.assertIn("evaluation_completed", event_types)
+            self.assertLess(event_types.index("evaluation_completed"), event_types.index("done"))
+
+            evaluation = next(event for event in events if event["type"] == "evaluation_completed")
+            self.assertEqual(evaluation["run_id"], run_id)
+            self.assertEqual(evaluation["conversation_id"], conversation_id)
+            self.assertIn("available", evaluation)
+            self.assertIn("band", evaluation)
+            self.assertIn("rationale", evaluation)
+
+    def test_run_evaluation_is_persisted_for_every_run(self) -> None:
+        with TemporaryDirectory() as temp_dir:
+            db_path = str(Path(temp_dir) / "chat.db")
+            app = create_app(db_path=db_path)
+
+            with TestClient(app).websocket_connect("/ws/chat") as ws:
+                initial = ws.receive_json(timeout=1.0)
+                conversation_id = initial["conversation_id"]
+                ws.send_json({"type": "send", "content": "persist evaluation"})
+                ack_event = ws.receive_json(timeout=1.0)
+                run_id = ack_event["run_id"]
+
+                while True:
+                    event = ws.receive_json(timeout=1.0)
+                    if event["type"] == "done":
+                        break
+
+            restarted_app = create_app(db_path=db_path)
+            saved = restarted_app.state.repository.get_run_evaluation(run_id)
+            self.assertIsNotNone(saved)
+            assert saved is not None
+            self.assertIn(saved.band.value, {"strong", "adequate", "weak", "unavailable"})
+            self.assertTrue(saved.rationale)
+            events = restarted_app.state.repository.list_events(conversation_id)
+            self.assertTrue(
+                any(entry["event_type"] == "evaluation_completed" and entry["run_id"] == run_id for entry in events)
+            )
 
     def test_send_stream_emits_typed_lifecycle_events(self) -> None:
         app = create_app(db_path=":memory:")
@@ -213,9 +282,80 @@ class ChatWebSocketTests(unittest.TestCase):
             self.assertIn("step_started", event_types)
             self.assertIn("token", event_types)
             self.assertIn("step_completed", event_types)
+            self.assertIn("evaluation_completed", event_types)
             self.assertIn("done", event_types)
             self.assertTrue(any(entry["run_id"] == ack_event["run_id"] for entry in events))
             self.assertLess(event_types.index("ack"), event_types.index("done"))
+
+    def test_run_evaluations_persists_available_outcome(self) -> None:
+        with TemporaryDirectory() as temp_dir:
+            db_path = str(Path(temp_dir) / "chat.db")
+            app = create_app(db_path=db_path)
+            app.state.chat_service._critic_evaluator = _FixedCriticEvaluator(  # noqa: SLF001
+                CriticEvaluation(
+                    available=True,
+                    score=0.87,
+                    confidence=0.91,
+                    band=CriticBand.STRONG,
+                    rationale="Grounded and complete.",
+                    subscores={"accuracy": 0.9, "clarity": 0.84},
+                )
+            )
+
+            with TestClient(app).websocket_connect("/ws/chat") as ws:
+                _initial = ws.receive_json(timeout=1.0)
+                ws.send_json({"type": "send", "content": "persist available evaluation"})
+                ack_event = ws.receive_json(timeout=1.0)
+                run_id = ack_event["run_id"]
+
+                while True:
+                    event = ws.receive_json(timeout=1.0)
+                    if event["type"] == "done":
+                        break
+
+            restarted_app = create_app(db_path=db_path)
+            evaluation = restarted_app.state.repository.get_run_evaluation(run_id)
+
+            self.assertIsNotNone(evaluation)
+            assert evaluation is not None
+            self.assertEqual(evaluation["run_id"], run_id)
+            self.assertTrue(evaluation["available"])
+            self.assertEqual(evaluation["band"], "strong")
+            self.assertEqual(evaluation["score"], 0.87)
+            self.assertEqual(evaluation["subscores"]["accuracy"], 0.9)
+
+    def test_run_evaluations_persists_unavailable_outcome(self) -> None:
+        with TemporaryDirectory() as temp_dir:
+            db_path = str(Path(temp_dir) / "chat.db")
+            app = create_app(db_path=db_path)
+            app.state.chat_service._critic_evaluator = _FixedCriticEvaluator(  # noqa: SLF001
+                CriticEvaluation.unavailable(
+                    error_code="critic_timeout",
+                    rationale="Critic timed out.",
+                )
+            )
+
+            with TestClient(app).websocket_connect("/ws/chat") as ws:
+                _initial = ws.receive_json(timeout=1.0)
+                ws.send_json({"type": "send", "content": "persist unavailable evaluation"})
+                ack_event = ws.receive_json(timeout=1.0)
+                run_id = ack_event["run_id"]
+
+                while True:
+                    event = ws.receive_json(timeout=1.0)
+                    if event["type"] == "done":
+                        break
+
+            restarted_app = create_app(db_path=db_path)
+            evaluation = restarted_app.state.repository.get_run_evaluation(run_id)
+
+            self.assertIsNotNone(evaluation)
+            assert evaluation is not None
+            self.assertEqual(evaluation["run_id"], run_id)
+            self.assertFalse(evaluation["available"])
+            self.assertEqual(evaluation["band"], "unavailable")
+            self.assertEqual(evaluation["error_code"], "critic_timeout")
+            self.assertEqual(evaluation["rationale"], "Critic timed out.")
 
 
 if __name__ == "__main__":

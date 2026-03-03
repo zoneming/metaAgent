@@ -85,6 +85,19 @@ class PlanStepStatusEvent(BaseEnvelope):
     status: Literal["queued", "running", "completed", "failed"]
 
 
+class EvaluationCompletedEvent(BaseEnvelope):
+    type: Literal["evaluation_completed"] = "evaluation_completed"
+    run_id: str
+    conversation_id: str
+    available: bool
+    score: float | None = None
+    confidence: float | None = None
+    band: str
+    rationale: str
+    subscores: dict[str, float] = Field(default_factory=dict)
+    error_code: str | None = None
+
+
 class DoneEvent(BaseEnvelope):
     type: Literal["done"] = "done"
     run_id: str
@@ -131,6 +144,7 @@ ServerEvent = Union[
     StepCompletedEvent,
     PlanReadyEvent,
     PlanStepStatusEvent,
+    EvaluationCompletedEvent,
     DoneEvent,
     CancelledEvent,
     ErrorEvent,

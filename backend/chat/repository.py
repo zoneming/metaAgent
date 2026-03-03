@@ -6,6 +6,7 @@ from threading import RLock
 from uuid import uuid4
 
 from backend.db.connection import create_sqlite_connection
+from backend.evaluation.contracts import CriticBand, CriticEvaluation
 from backend.knowledge.models import ConversationDocument
 
 
@@ -57,6 +58,68 @@ class ChatRepository:
                 """,
                 (conversation_id, run_id, event_type, serialized),
             )
+
+    def append_run_evaluation(
+        self,
+        *,
+        conversation_id: str,
+        run_id: str,
+        evaluation: CriticEvaluation,
+    ) -> None:
+        subscores_json = json.dumps(evaluation.subscores, sort_keys=True)
+        with self._lock, self._connection:
+            self._ensure_conversation(conversation_id)
+            self._connection.execute(
+                """
+                INSERT INTO run_evaluations(
+                    run_id, conversation_id, available, score, confidence, band, rationale, subscores_json, error_code
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(run_id) DO UPDATE SET
+                    conversation_id = excluded.conversation_id,
+                    available = excluded.available,
+                    score = excluded.score,
+                    confidence = excluded.confidence,
+                    band = excluded.band,
+                    rationale = excluded.rationale,
+                    subscores_json = excluded.subscores_json,
+                    error_code = excluded.error_code,
+                    updated_at = CURRENT_TIMESTAMP
+                """,
+                (
+                    run_id,
+                    conversation_id,
+                    1 if evaluation.available else 0,
+                    evaluation.score,
+                    evaluation.confidence,
+                    evaluation.band.value,
+                    evaluation.rationale,
+                    subscores_json,
+                    evaluation.error_code,
+                ),
+            )
+
+    def get_run_evaluation(self, run_id: str) -> CriticEvaluation | None:
+        with self._lock:
+            row = self._connection.execute(
+                """
+                SELECT available, score, confidence, band, rationale, subscores_json, error_code
+                FROM run_evaluations
+                WHERE run_id = ?
+                """,
+                (run_id,),
+            ).fetchone()
+        if row is None:
+            return None
+
+        return CriticEvaluation(
+            available=bool(row["available"]),
+            score=row["score"],
+            confidence=row["confidence"],
+            band=CriticBand(str(row["band"])),
+            rationale=str(row["rationale"]),
+            subscores=json.loads(str(row["subscores_json"] or "{}")),
+            error_code=row["error_code"],
+        )
 
     def list_messages(self, conversation_id: str) -> list[dict[str, object]]:
         with self._lock:

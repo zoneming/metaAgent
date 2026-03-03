@@ -43,3 +43,21 @@ CREATE TABLE IF NOT EXISTS conversation_documents (
 
 CREATE INDEX IF NOT EXISTS idx_conversation_documents_active
     ON conversation_documents(conversation_id, detached_at, created_at);
+
+CREATE TABLE IF NOT EXISTS run_evaluations (
+    run_id TEXT PRIMARY KEY,
+    conversation_id TEXT NOT NULL,
+    available INTEGER NOT NULL CHECK (available IN (0, 1)),
+    score REAL,
+    confidence REAL,
+    band TEXT NOT NULL,
+    rationale TEXT NOT NULL,
+    subscores_json TEXT NOT NULL DEFAULT '{}',
+    error_code TEXT,
+    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY(conversation_id) REFERENCES conversations(conversation_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_run_evaluations_conversation
+    ON run_evaluations(conversation_id, created_at);
