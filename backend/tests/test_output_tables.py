@@ -51,7 +51,7 @@ def test_render_markdown_table_handles_sparse_optional_cells() -> None:
         ]
     )
     assert rendered == expected
-    assert all(line.count("|") == 8 for line in rendered.splitlines())
+    assert all(line.count("|") == 4 for line in rendered.splitlines())
 
 
 def test_render_markdown_table_escapes_markdown_sensitive_characters() -> None:
