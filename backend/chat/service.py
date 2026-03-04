@@ -20,6 +20,7 @@ from backend.events.schema import (
 )
 from backend.knowledge.retrieve import EvidenceRecord
 from backend.pipeline.runtime import PipelineRuntime, RuntimeStreamEvent
+from backend.reports.tables import append_comparative_table_if_applicable
 from backend.strategy.applier import apply_strategy_snapshot
 from backend.strategy.manager import StrategyManager
 
@@ -97,6 +98,11 @@ class ChatService:
                 user_request=content,
             )
             assistant_text = self._citation_formatter(assistant_text, evidence)
+
+        assistant_text = append_comparative_table_if_applicable(
+            user_request=content,
+            assistant_text=assistant_text,
+        )
 
         if self._critic_evaluator is not None:
             evaluation = CriticEvaluation.unavailable()
