@@ -52,7 +52,7 @@
 
 ### Output & Export
 
-- [ ] **OUT-01**: System generates structured comparative analysis tables when appropriate
+- [x] **OUT-01**: System generates structured comparative analysis tables when appropriate
 - [ ] **OUT-02**: User can export a research conversation as a PDF report
 - [x] **OUT-03**: System can execute calculations in sandbox and return results (user never sees code)
 
@@ -151,7 +151,7 @@
 | EVOL-03 | Phase 4 | Complete |
 | EVOL-04 | Phase 4 | Complete |
 | EVOL-05 | Phase 4 | Complete |
-| OUT-01 | Phase 5 | Pending |
+| OUT-01 | Phase 5 | Complete |
 | OUT-02 | Phase 5 | Pending |
 | OUT-03 | Phase 5 | Complete |
 | ERR-01 | Phase 1 | Complete |

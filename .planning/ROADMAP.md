@@ -99,11 +99,12 @@ Plans:
   1. System executes code in a Docker sandbox (network-isolated, memory-limited, auto-destroyed) and returns results without the user ever seeing code
   2. System generates structured comparative analysis tables when appropriate for the research question
   3. User can export a research conversation as a PDF report
-**Plans**: TBD
+**Plans**: 3 plans
 
 Plans:
-- [ ] 05-01: Sandboxed execution (Docker SDK integration, hardened container config, code agent, result extraction)
-- [ ] 05-02: Structured output and export (comparative tables, conversation-to-PDF export)
+- [x] 05-01-PLAN.md: Sandboxed execution (Docker SDK integration, hardened container config, code agent, result extraction)
+- [x] 05-02-PLAN.md: Deterministic comparative table output contracts and chat integration
+- [ ] 05-03-PLAN.md: Conversation-to-PDF export and report artifact delivery
 
 ### Phase 6: Polish and Hardening
 **Goal**: System is production-ready with edge cases handled, performance optimized, and security hardened
@@ -132,5 +133,5 @@ Note: Phase 5 (Sandbox and Output) can begin after Phase 2 if parallelizing with
 | 2. Knowledge Layer | 4/4 | Complete | 2026-03-02 |
 | 3. Transparency and Evaluation | 5/5 | Complete | 2026-03-03 |
 | 4. Self-Evolution Engine | 5/5 | Complete | 2026-03-03 |
-| 5. Sandbox and Output | 0/2 | Not started | - |
+| 5. Sandbox and Output | 2/3 | In Progress | - |
 | 6. Polish and Hardening | 0/2 | Not started | - |
