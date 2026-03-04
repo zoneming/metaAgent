@@ -455,6 +455,19 @@ class ChatRepository:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def conversation_exists(self, conversation_id: str) -> bool:
+        with self._lock:
+            row = self._connection.execute(
+                """
+                SELECT 1 AS found
+                FROM conversations
+                WHERE conversation_id = ?
+                LIMIT 1
+                """,
+                (conversation_id,),
+            ).fetchone()
+        return row is not None
+
     def list_messages_window(self, conversation_id: str, max_messages: int) -> list[dict[str, object]]:
         with self._lock:
             rows = self._connection.execute(

@@ -18,6 +18,21 @@ class HTTPException(Exception):
         self.detail = detail
 
 
+class Response:
+    def __init__(
+        self,
+        content: bytes | str | object = b"",
+        *,
+        status_code: int = 200,
+        headers: dict[str, str] | None = None,
+        media_type: str | None = None,
+    ) -> None:
+        self.content = content
+        self.status_code = status_code
+        self.headers = headers or {}
+        self.media_type = media_type
+
+
 class UploadFile:
     def __init__(self, filename: str, file, content_type: str | None = None) -> None:
         self.filename = filename

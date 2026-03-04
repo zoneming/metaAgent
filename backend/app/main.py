@@ -7,6 +7,7 @@ from fastapi import FastAPI
 
 from backend.agents.registry import build_default_tool_handlers, build_default_tool_permissions
 from backend.api.feedback import build_router as build_feedback_router
+from backend.api.exports import build_router as build_exports_router
 from backend.api.uploads import build_router as build_uploads_router
 from backend.api.ws_chat import build_router
 from backend.chat.repository import ChatRepository
@@ -219,4 +220,5 @@ def create_app(db_path: str = ":memory:", llm_client: LLMClient | None = None) -
         )
     )
     app.include_router(build_feedback_router(app.state.repository))
+    app.include_router(build_exports_router(app.state.repository))
     return app
