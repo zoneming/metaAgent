@@ -89,6 +89,19 @@ class MockFeedbackApi {
   }
 }
 
+class MockExportApi {
+  public exports: string[] = [];
+  public shouldFail = false;
+
+  async exportConversation(conversationId: string): Promise<Blob> {
+    this.exports.push(conversationId);
+    if (this.shouldFail) {
+      throw new Error("Export failed. Please try again.");
+    }
+    return new Blob(["%PDF-1.4\nstub"], { type: "application/pdf" });
+  }
+}
+
 describe("useChatSession", () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -591,5 +604,87 @@ describe("useChatSession", () => {
         error: "feedback rejected"
       });
     });
+  });
+
+  it("exports active conversation pdf without mutating message history", async () => {
+    const transport = new MockTransport();
+    const exportApi = new MockExportApi();
+    const hadCreateObjectUrl = "createObjectURL" in URL;
+    const hadRevokeObjectUrl = "revokeObjectURL" in URL;
+    if (!hadCreateObjectUrl) {
+      Object.defineProperty(URL, "createObjectURL", {
+        writable: true,
+        value: (_blob: Blob) => "blob:placeholder"
+      });
+    }
+    if (!hadRevokeObjectUrl) {
+      Object.defineProperty(URL, "revokeObjectURL", {
+        writable: true,
+        value: (_url: string) => {}
+      });
+    }
+    const createObjectUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:export");
+    const revokeObjectUrl = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const click = vi.fn();
+    const originalCreateElement = document.createElement.bind(document);
+    const createElementSpy = vi.spyOn(document, "createElement").mockImplementation((tagName: string) => {
+      if (tagName === "a") {
+        return {
+          href: "",
+          download: "",
+          click
+        } as unknown as HTMLAnchorElement;
+      }
+      return originalCreateElement(tagName);
+    });
+    const { result } = renderHook(() => useChatSession(transport, undefined, undefined, exportApi));
+
+    act(() => {
+      transport.emit({ type: "conversation", conversation_id: "conv-export" });
+      result.current.send("export this");
+      transport.emit({ type: "ack", run_id: "run-export", conversation_id: "conv-export" });
+      transport.emit({ type: "token", run_id: "run-export", conversation_id: "conv-export", token: "ready" });
+      transport.emit({ type: "done", run_id: "run-export", conversation_id: "conv-export" });
+    });
+
+    const before = JSON.stringify(result.current.messages);
+    await act(async () => {
+      await result.current.exportConversation();
+    });
+
+    await waitFor(() => {
+      expect(exportApi.exports).toEqual(["conv-export"]);
+      expect(createObjectUrl).toHaveBeenCalledTimes(1);
+      expect(click).toHaveBeenCalledTimes(1);
+      expect(revokeObjectUrl).toHaveBeenCalledWith("blob:export");
+      expect(JSON.stringify(result.current.messages)).toBe(before);
+    });
+
+    createObjectUrl.mockRestore();
+    revokeObjectUrl.mockRestore();
+    if (!hadCreateObjectUrl) {
+      Object.defineProperty(URL, "createObjectURL", { value: undefined });
+    }
+    if (!hadRevokeObjectUrl) {
+      Object.defineProperty(URL, "revokeObjectURL", { value: undefined });
+    }
+    createElementSpy.mockRestore();
+  });
+
+  it("propagates export failures and preserves chat state", async () => {
+    const transport = new MockTransport();
+    const exportApi = new MockExportApi();
+    exportApi.shouldFail = true;
+    const { result } = renderHook(() => useChatSession(transport, undefined, undefined, exportApi));
+
+    act(() => {
+      transport.emit({ type: "conversation", conversation_id: "conv-export-fail" });
+      result.current.send("keep history");
+    });
+
+    const before = JSON.stringify(result.current.messages);
+    await expect(result.current.exportConversation()).rejects.toThrow("Export failed. Please try again.");
+    expect(JSON.stringify(result.current.messages)).toBe(before);
+    expect(exportApi.exports).toEqual(["conv-export-fail"]);
   });
 });
