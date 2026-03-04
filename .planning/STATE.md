@@ -2,13 +2,13 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: unknown
-last_updated: "2026-03-04T01:12:36.308Z"
+status: complete
+last_updated: "2026-03-04T01:21:24.006Z"
 progress:
   total_phases: 5
-  completed_phases: 4
+  completed_phases: 5
   total_plans: 23
-  completed_plans: 22
+  completed_plans: 23
 ---
 
 # Project State
@@ -23,11 +23,11 @@ See: .planning/PROJECT.md (updated 2026-03-01)
 ## Current Position
 
 Phase: 5 of 6 (Sandbox and Output)
-Plan: 2 of 3 in current phase
-Status: Phase 5 Plan 02 complete, ready for Plan 03 execution
-Last activity: 2026-03-04 -- Completed 05-02 deterministic comparative table output integration
+Plan: 3 of 3 in current phase
+Status: Phase 5 complete, ready for Phase 6 planning/execution
+Last activity: 2026-03-04 -- Completed 05-03 conversation PDF export and chat download integration
 
-Progress: [█████████░] 96%
+Progress: [██████████] 100%
 
 ## Performance Metrics
 
@@ -69,6 +69,7 @@ Progress: [█████████░] 96%
 | Phase 04-self-evolution-engine P05 | 14m | 2 tasks | 10 files |
 | Phase 05-sandbox-and-output P01 | 4m 46s | 2 tasks | 9 files |
 | Phase 05-sandbox-and-output P02 | 1m 38s | 2 tasks | 5 files |
+| Phase 05-sandbox-and-output P03 | 4m 18s | 2 tasks | 12 files |
 
 ## Accumulated Context
 
@@ -129,6 +130,9 @@ Recent decisions affecting current work:
 - [Phase 05-sandbox-and-output]: Pipeline executor strips internal execution fields recursively to prevent assistant-visible code/trace leakage.
 - [Phase 05-sandbox-and-output]: Comparative rendering now uses typed table contracts with deterministic column-order markdown output.
 - [Phase 05-sandbox-and-output]: ChatService applies comparative table insertion after citations and only for comparison-intent prompts.
+- [Phase 05-sandbox-and-output]: Expose conversation exports via POST /api/exports returning application/pdf attachment responses.
+- [Phase 05-sandbox-and-output]: Generate deterministic in-repo PDF bytes from transcript/citations/plan/evaluation sections to avoid external dependencies.
+- [Phase 05-sandbox-and-output]: Run export from useChatSession and propagate errors to existing ChatApp alert handling while preserving chat state.
 
 ### Pending Todos
 
@@ -144,5 +148,5 @@ None yet.
 ## Session Continuity
 
 Last session: 2026-03-04
-Stopped at: Completed 05-02-PLAN.md
+Stopped at: Completed 05-03-PLAN.md
 Resume file: None
