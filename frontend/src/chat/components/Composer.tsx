@@ -6,9 +6,11 @@ type ComposerProps = {
   onChange: (value: string) => void;
   onSubmit: () => void;
   onAttach: (file: File) => void;
+  onExport: () => void;
+  canExport: boolean;
 };
 
-export function Composer({ value, onChange, onSubmit, onAttach }: ComposerProps): React.JSX.Element {
+export function Composer({ value, onChange, onSubmit, onAttach, onExport, canExport }: ComposerProps): React.JSX.Element {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   return (
@@ -32,6 +34,9 @@ export function Composer({ value, onChange, onSubmit, onAttach }: ComposerProps)
         }}
       >
         Attach PDF
+      </button>
+      <button type="button" onClick={onExport} disabled={!canExport}>
+        Export PDF
       </button>
       <input
         ref={fileInputRef}

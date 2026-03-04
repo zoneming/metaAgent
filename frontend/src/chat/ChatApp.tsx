@@ -108,6 +108,14 @@ export function ChatApp({ transport }: ChatAppProps): React.JSX.Element {
           setErrorMessage(null);
           void session.attachFile(file);
         }}
+        onExport={() => {
+          setErrorMessage(null);
+          void session.exportConversation().catch((error) => {
+            const message = error instanceof Error ? error.message : "Export failed. Please try again.";
+            setErrorMessage(message);
+          });
+        }}
+        canExport={Boolean(session.conversationId)}
       />
     </main>
   );

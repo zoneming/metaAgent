@@ -108,6 +108,10 @@ type FeedbackApi = {
   }) => Promise<{ feedback_id: number; created_at?: string }>;
 };
 
+type ExportApi = {
+  exportConversation: (conversationId: string) => Promise<Blob>;
+};
+
 export type ChatSessionState = {
   conversationId: string | null;
   messages: ChatMessage[];
@@ -126,6 +130,7 @@ export type ChatSessionState = {
   attachFile: (file: File) => Promise<void>;
   detachDocument: (documentId: string) => Promise<void>;
   submitFeedback: (payload: FeedbackSubmissionInput) => Promise<void>;
+  exportConversation: () => Promise<void>;
 };
 
 type PersistedConversation = {
@@ -302,6 +307,23 @@ const defaultFeedbackApi: FeedbackApi = {
   }
 };
 
+const defaultExportApi: ExportApi = {
+  async exportConversation(conversationId) {
+    const response = await fetch("/api/exports", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ conversation_id: conversationId })
+    });
+
+    if (!response.ok) {
+      const payloadOrFallback = (await response.json().catch(() => ({}))) as { detail?: string };
+      throw new Error(payloadOrFallback.detail ?? "Export failed. Please try again.");
+    }
+
+    return await response.blob();
+  }
+};
+
 function ensureReadyMessage(messages: ChatMessage[], filename: string, documentId: string): ChatMessage[] {
   const marker = `Document "${filename}" is ready for Q&A. Grounding is active.`;
   if (messages.some((message) => message.content === marker)) {
@@ -313,11 +335,13 @@ function ensureReadyMessage(messages: ChatMessage[], filename: string, documentI
 export function useChatSession(
   transportOverride?: ChatTransport,
   uploadApiOverride?: UploadApi,
-  feedbackApiOverride?: FeedbackApi
+  feedbackApiOverride?: FeedbackApi,
+  exportApiOverride?: ExportApi
 ): ChatSessionState {
   const transport = useMemo(() => transportOverride ?? createWsClient(), [transportOverride]);
   const uploadApi = useMemo(() => uploadApiOverride ?? defaultUploadApi, [uploadApiOverride]);
   const feedbackApi = useMemo(() => feedbackApiOverride ?? defaultFeedbackApi, [feedbackApiOverride]);
+  const exportApi = useMemo(() => exportApiOverride ?? defaultExportApi, [exportApiOverride]);
   const [state, setState] = useState<SessionStore>(() => hydrateInitialState());
 
   useEffect(() => {
@@ -740,6 +764,20 @@ export function useChatSession(
     [feedbackApi, state.conversationId]
   );
 
+  const exportConversation = useCallback(async () => {
+    if (!state.conversationId) {
+      return;
+    }
+
+    const blob = await exportApi.exportConversation(state.conversationId);
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = `${state.conversationId}.pdf`;
+    link.click();
+    URL.revokeObjectURL(objectUrl);
+  }, [exportApi, state.conversationId]);
+
   return {
     conversationId: state.conversationId,
     messages: state.messages,
@@ -757,6 +795,7 @@ export function useChatSession(
     newConversation,
     attachFile,
     detachDocument,
-    submitFeedback
+    submitFeedback,
+    exportConversation
   };
 }
